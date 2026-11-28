@@ -136,7 +136,8 @@ def ready(s):
 def sc_turn_spoken(s):
     wav = RUN / "turn.wav"
     rec = record(30, wav)
-    s.say("Reply with exactly this sentence and nothing else: The build is green and all tests pass.")
+    # A neutral sentence: Claude may decline to claim "the build is green" when no build ran.
+    s.say("Reply with exactly this sentence and nothing else: Green tea goes well with lemon.")
     s.wait(lambda: s.ev("turn"), 60, "turn")
     s.pump(5)
     rec.terminate(); rec.wait()
