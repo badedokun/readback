@@ -1,0 +1,15 @@
+#!/usr/bin/env python3
+# Demo stand-in for `say`: synthesise to a file instead of the speakers, log when it would
+# have started playing, then take as long as playback would. Same voice, rate and text.
+import json, os, re, signal, subprocess, sys, time
+out = os.environ["DEMO_AUDIO"]
+t_call = time.time()        # real `say` starts speaking about now
+text = sys.stdin.read()
+args = [a for a in sys.argv[1:] if a not in ("-f", "-")]
+f = os.path.join(out, f"say-{time.time():.3f}.aiff")
+subprocess.run(["/usr/bin/say", *args, "-o", f, text], check=True)
+dur = float(re.search(r"estimated duration: ([0-9.]+)", subprocess.run(["afinfo", f], capture_output=True, text=True).stdout).group(1))
+with open(os.path.join(out, "events.jsonl"), "a") as log:
+    log.write(json.dumps({"t": t_call, "kind": "say", "file": f, "dur": dur, "text": text}) + "\n")
+signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+time.sleep(max(0.0, t_call + dur - time.time()))

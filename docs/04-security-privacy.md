@@ -30,6 +30,7 @@ Readback can approve tool calls in Claude Code. That makes it a security-relevan
 ## 4. Local IPC
 
 - The socket lives in `$XDG_RUNTIME_DIR` (per-user) or `/tmp/readback-$UID.sock`, created with mode 0600. The daemon checks peer UID on Linux (`SO_PEERCRED`). On macOS, `getpeereid` is used through a native helper if available; otherwise it relies on the file mode.
+- The data directory (log, downloaded model) is created with mode 0700 before the daemon tightens its umask for the socket. A daemon refuses a socket path longer than 103 bytes, which macOS would otherwise cut short without an error, leaving the daemon on a different path from its clients.
 - The daemon accepts only the request types documented in the design. It never executes shell text received over IPC. TTS and listener processes are spawned with argument arrays, and text is passed on stdin, never interpolated into a shell.
 
 ## 5. Supply chain

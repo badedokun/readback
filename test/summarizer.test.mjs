@@ -43,6 +43,11 @@ test('silent turn becomes "Claude finished." only after 60 s (§5.1 step 7)', ()
 
 test('sanitize: paths, urls, hashes, numbers', () => {
   assert.equal(sanitize('Edited src/a/b/login.ts.'), 'Edited login.ts.');
+  // A shortened path that only repeats the name is dropped (seen recording the README demo).
+  assert.equal(sanitize('I added TODO.md at /home/u/api/TODO.md with three steps.'), 'I added TODO.md with three steps.');
+  assert.equal(sanitize('I added TODO.md at the project root (/home/u/api/TODO.md).'), 'I added TODO.md at the project root.');
+  assert.equal(sanitize('Updated login.js (src/routes/login.js).'), 'Updated login.js.');
+  assert.equal(sanitize('Fixed the parser (see notes) and the tests.'), 'Fixed the parser (see notes) and the tests.');
   assert.equal(sanitize('See https://x.dev/a?b=1 now'), 'See a link now');
   assert.equal(sanitize('commit 3f9a2bc1 is on main'), 'a commit is on main');
   assert.equal(sanitize('Committed as 3f9a2bc1.'), 'Committed.');

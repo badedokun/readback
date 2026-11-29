@@ -2,12 +2,9 @@
 
 **Hear Claude Code.** Readback is a free, open-source Claude Code plugin that speaks a one- or two-sentence summary when Claude finishes, tells you when Claude needs you, and lets you approve or deny permission prompts by voice.
 
-```
-You:      (hold space) "Add rate limiting to the login route and run the tests."
-Readback:  "Claude wants to run npm test. Allow?"
-You:      "Allow."
-Readback:  "Added a rate limiter to the login route. Tests pass. Want me to commit?"
-```
+[![Readback demo: Claude asks to create TODO.md, Readback reads the request aloud, "Go ahead" approves it, and Readback speaks the summary](docs/media/demo.png)](docs/media/demo.mp4)
+
+*25 seconds, with sound ([demo.mp4](docs/media/demo.mp4)). A real Claude Code session with the real plugin; the spoken answer is a synthetic voice fed to the microphone input. Re-record with `spike/demo/record.py` and `render.py`.*
 
 ## How it works
 
@@ -21,7 +18,7 @@ Readback:  "Added a rate limiter to the login route. Tests pass. Want me to comm
 
 ## Status
 
-**M2 in progress (v0.1). Voice approval is beta:** in 2,492 recorded test answers on macOS it never approved by mistake. It heard 94.6% of "go ahead" and "no" (the words it asks for) and 79% of all accepted phrases. A miss falls back to the keyboard (test plan §4). Spoken turn summaries, attention alerts, `/readback:*` commands and voice approval work on macOS and pass the live acceptance run (`spike/run_m1_live.py`). Linux engines and the Linux listener pass their smoke tests. The marketplace install arrives with v0.1.
+**v0.1.0. Voice approval is beta:** in 2,492 recorded test answers on macOS it never approved by mistake. It heard 94.6% of "go ahead" and "no" (the words it asks for) and 79% of all accepted phrases. A miss falls back to the keyboard (test plan §4). Spoken turn summaries, attention alerts, `/readback:*` commands and voice approval work on macOS and pass the live acceptance run (`spike/run_m1_live.py`). Linux engines and the Linux listener pass their smoke tests. Tested with Claude Code 2.1.332. See the [changelog](CHANGELOG.md).
 
 ## Install
 

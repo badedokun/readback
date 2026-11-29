@@ -2,9 +2,9 @@
 // Daemon entry: lock, socket, lifecycle. Started detached by the first hook shim that
 // cannot connect; exits when idle.
 import net from 'node:net';
-import { closeSync, existsSync, openSync, readFileSync, unlinkSync, writeSync, chmodSync } from 'node:fs';
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, unlinkSync, writeSync, chmodSync } from 'node:fs';
 import { createLogger } from '../shared/log.mjs';
-import { lockPath, socketPath } from '../shared/paths.mjs';
+import { dataDir, lockPath, socketPath } from '../shared/paths.mjs';
 import { Daemon, REQUEST_TYPES } from './daemon.mjs';
 import { Listener } from './listener/index.mjs';
 import { createEngine, playTone } from './tts/index.mjs';
@@ -16,6 +16,12 @@ const MAX_LINE = 1 << 20;
 
 const log = createLogger({ debug: loadConfig().debug });
 
+// macOS cuts Unix socket paths at 103 bytes (Linux 107) without an error: the daemon would
+// listen on a different path than the shims connect to. Refuse instead.
+if (Buffer.byteLength(socketPath()) > 103) {
+  log.warn('daemon.socket.too_long', { bytes: Buffer.byteLength(socketPath()), max: 103 });
+  process.exit(1);
+}
 if (!acquireLock()) process.exit(0);          // another daemon owns the socket
 
 const boot = loadConfig();
@@ -25,9 +31,12 @@ const daemon = new Daemon({ engine, listener, tone: playTone, log });
 
 const sock = socketPath();
 try { if (existsSync(sock)) unlinkSync(sock); } catch { /* stale */ }
+// Create the data directory before the umask below: anything created while it is set (the
+// first log line creates this directory) would get mode 0600, a directory nothing can enter.
+mkdirSync(dataDir(), { recursive: true, mode: 0o700 });
 const oldMask = process.umask(0o177);          // socket is created 0600
 const server = net.createServer(onConnection);
-server.on('error', (e) => { log.warn('daemon.socket.error', { error: String(e) }); shutdown(1); });
+server.on('error', (e) => { process.umask(oldMask); log.warn('daemon.socket.error', { error: String(e) }); shutdown(1); });
 server.listen(sock, () => {
   process.umask(oldMask);
   try { chmodSync(sock, 0o600); } catch { /* best effort */ }

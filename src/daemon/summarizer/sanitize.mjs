@@ -68,6 +68,10 @@ export function sanitize(text) {
   t = t.replace(new RegExp(String.raw`\bIDs?\s+(?=${HEX_RE.source})`, 'gi'), '');
   t = t.replace(HEX_RE, 'an ID');
   t = t.replace(PATH_RE, pathReplacer());
+  // A shortened path often repeats the name just said: "TODO.md at TODO.md", "TODO.md (TODO.md)".
+  t = t.replace(/\b([\w@+-]+\.[A-Za-z][A-Za-z0-9]{0,5})(?:\s+(?:at|in)\s+|\s*\(\s*)\1\b\)?/g, '$1');
+  // A file name alone in brackets adds nothing spoken: "at the project root (TODO.md)".
+  t = t.replace(/\s*\(\s*(?:[\w@+-]+\.[A-Za-z][A-Za-z0-9]{0,5}|a folder|another file)\s*\)/g, '');
   t = t.replace(/another file(?:(?:,\s*|\s+and\s+)another file)+/g, (m) => `${m.split('another file').length - 1} other files`);
   t = t.replace(/\b([\w-]+\.[A-Za-z][A-Za-z0-9]{0,5}):(\d+)(?::\d+)?\b/g, '$1 line $2');            // format.ts:42
   t = t.replace(ISO_DATE_RE, (_m, y, mo, d) => `${MONTHS[Number(mo) - 1]} ${Number(d)}, ${y}`);
