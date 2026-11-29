@@ -59,9 +59,10 @@ test('listener: deny and defer accept a less certain hearing than allow', async 
 });
 
 test('listener: confidence 0 (the default) uses the model\'s own bar: 0.4 for base.en, 0.6 for tiny.en', async () => {
-  assert.equal((await hear('gap:200,tone:400', 'Yes.@0.45', 2500, { minConfidence: 0, model: MODELS['base.en'] })).answer, 'allow');
-  assert.equal((await hear('gap:200,tone:400', 'Yes.@0.35', 2500, { minConfidence: 0, model: MODELS['base.en'] })).answer, null);
-  assert.equal((await hear('gap:200,tone:400', 'Yes.@0.55', 2500, { minConfidence: 0, model: MODELS['tiny.en'] })).answer, null);
+  // 4 s windows: speech, end silence and the 800 ms settle take about 2.1 s, more on a slow CI runner.
+  assert.equal((await hear('gap:200,tone:400', 'Yes.@0.45', 4000, { minConfidence: 0, model: MODELS['base.en'] })).answer, 'allow');
+  assert.equal((await hear('gap:200,tone:400', 'Yes.@0.35', 4000, { minConfidence: 0, model: MODELS['base.en'] })).answer, null);
+  assert.equal((await hear('gap:200,tone:400', 'Yes.@0.55', 4000, { minConfidence: 0, model: MODELS['tiny.en'] })).answer, null);
 });
 
 test('listener: endOnUnclear ends the window at the first unclear speech, without waiting for the deadline', async () => {
