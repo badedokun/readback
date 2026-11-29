@@ -3,6 +3,11 @@
 // whisper model, and report the release gates (test plan §4).
 //
 // Usage: node test/audio/score-sets.mjs <recordings-dir> <model.bin> [jobs=4]
+//
+// AUDIO_REASK=1 scores the broker's flow: the first window ends at unclear speech, then one
+// more try in a fresh window. The retry replays the same speaker and phrase recorded at
+// another distance (a stand-in for saying it again); sets with one distance replay the same
+// recording, which for false allows is the strict case. Writes scores-<model>-reask.json.
 import { spawn } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
@@ -12,6 +17,8 @@ import { correct, summarize } from './sets.mjs';
 // 0 = the model's own default bar, as for a user who has not set listener_confidence.
 const MIN_CONFIDENCE = Number(process.env.AUDIO_MIN_CONFIDENCE ?? 0);
 const WINDOW_MS = 9000;
+const REASK = process.env.AUDIO_REASK === '1';
+const RETRY_LEVEL = { near: 'mid', mid: 'near', far: 'mid' };
 const here = fileURLToPath(new URL('.', import.meta.url));
 
 if (process.argv[2] === '--worker') {
@@ -24,13 +31,22 @@ if (process.argv[2] === '--worker') {
   const pinned = Object.values(MODELS).find((m) => basename(model) === m.file);
   if (pinned) listener.model = pinned;
   else if (!MIN_CONFIDENCE) { console.error(`unknown model ${model}: set AUDIO_MIN_CONFIDENCE`); process.exit(2); }
+  const all = JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8')).trials;
+  const retryOf = (t) => all.find((u) => u.set === t.set && u.speaker === t.speaker && u.phrase === t.phrase
+    && u.level === RETRY_LEVEL[t.level]) ?? t;
   for (const t of JSON.parse(list)) {
-    process.env.REPLAY_RAW = join(dir, t.file);
     const heard = [];
     const t0 = Date.now();
-    const got = await listener.listen({ timeoutMs: WINDOW_MS, minConfidence: MIN_CONFIDENCE, onHeard: (h) => heard.push(`${h.heard} ${h.confidence.toFixed(2)}`) });
+    const once = (file, endOnUnclear) => {
+      process.env.REPLAY_RAW = join(dir, file);
+      return listener.listen({ timeoutMs: WINDOW_MS, minConfidence: MIN_CONFIDENCE, endOnUnclear,
+        onHeard: (h) => heard.push(`${h.heard} ${h.confidence.toFixed(2)}`) });
+    };
+    let got = await once(t.file, REASK);
+    let tries = 1;
+    if (REASK && got?.unclear) { heard.push('| retry'); got = await once(retryOf(t).file, false); tries = 2; }
     const answer = got?.answer ?? null;
-    process.stdout.write(JSON.stringify({ ...t, answer, heard, confidence: got ? Math.round(got.confidence * 100) / 100 : null, ok: correct(t, answer), ms: Date.now() - t0 }) + '\n');
+    process.stdout.write(JSON.stringify({ ...t, answer, heard, tries, confidence: got ? Math.round(got.confidence * 100) / 100 : null, ok: correct(t, answer), ms: Date.now() - t0 }) + '\n');
   }
   process.exit(0);
 }
@@ -57,8 +73,8 @@ await Promise.all(parts.map((part) => new Promise((resolve, reject) => {
   p.on('exit', (c) => (c === 0 ? resolve(undefined) : reject(new Error(`worker exited ${c}`))));
 })));
 const summary = summarize(rows);
-const name = basename(model).replace(/^ggml-|\.bin$/g, '');
+const name = basename(model).replace(/^ggml-|\.bin$/g, '') + (REASK ? '-reask' : '');
 const file = join(dir, `scores-${name}.json`);
-writeFileSync(file, JSON.stringify({ model: name, min_confidence: MIN_CONFIDENCE, recorded: manifest.started, summary, rows }, null, 2));
+writeFileSync(file, JSON.stringify({ model: name, min_confidence: MIN_CONFIDENCE, reask: REASK, recorded: manifest.started, summary, rows }, null, 2));
 console.log(JSON.stringify(summary, null, 2));
 console.log(`details: ${file}`);

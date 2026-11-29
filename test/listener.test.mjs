@@ -19,8 +19,8 @@ async function hear(capture, whisper, timeoutMs = 4000, opts = {}) {
   const t0 = Date.now();
   const l = new Listener();
   if (opts.model) l.model = opts.model;
-  const r = await l.listen({ timeoutMs, minConfidence: opts.minConfidence ?? 0.6, onHeard: (h) => heard.push(h.heard) });
-  return { answer: r?.answer ?? null, heard, ms: Date.now() - t0 };
+  const r = await l.listen({ timeoutMs, minConfidence: opts.minConfidence ?? 0.6, endOnUnclear: opts.endOnUnclear, onHeard: (h) => heard.push(h.heard) });
+  return { answer: r?.answer ?? null, unclear: r?.unclear ?? false, heard, ms: Date.now() - t0 };
 }
 
 test('listener: "yes" followed by quiet is an allow', async () => {
@@ -58,7 +58,29 @@ test('listener: deny and defer accept a less certain hearing than allow', async 
   assert.equal((await hear('gap:200,tone:400', 'Yes.@0.45', 2500)).answer, null);
 });
 
-test('listener: confidence 0 (the default) uses the model\'s own bar: 0.5 for base.en, 0.6 for tiny.en', async () => {
-  assert.equal((await hear('gap:200,tone:400', 'Yes.@0.55', 2500, { minConfidence: 0, model: MODELS['base.en'] })).answer, 'allow');
+test('listener: confidence 0 (the default) uses the model\'s own bar: 0.4 for base.en, 0.6 for tiny.en', async () => {
+  assert.equal((await hear('gap:200,tone:400', 'Yes.@0.45', 2500, { minConfidence: 0, model: MODELS['base.en'] })).answer, 'allow');
+  assert.equal((await hear('gap:200,tone:400', 'Yes.@0.35', 2500, { minConfidence: 0, model: MODELS['base.en'] })).answer, null);
   assert.equal((await hear('gap:200,tone:400', 'Yes.@0.55', 2500, { minConfidence: 0, model: MODELS['tiny.en'] })).answer, null);
+});
+
+test('listener: endOnUnclear ends the window at the first unclear speech, without waiting for the deadline', async () => {
+  const r = await hear('gap:200,tone:600,gap:700,tone:300', 'Yeah, build this green.|Yes.', 6000, { endOnUnclear: true });
+  assert.equal(r.answer, null);
+  assert.equal(r.unclear, true);
+  assert.deepEqual(r.heard, ['Yeah, build this green.']);
+  assert.ok(r.ms < 4000, `took ${r.ms} ms`);
+});
+
+test('listener: endOnUnclear treats "yes … but wait" as unclear, never an allow', async () => {
+  const r = await hear('gap:200,tone:400,gap:700,tone:400', 'Yes.|But wait.', 3500, { endOnUnclear: true });
+  assert.equal(r.answer, null);
+  assert.equal(r.unclear, true);
+});
+
+test('listener: endOnUnclear still returns a clear answer, and silence is not unclear', async () => {
+  assert.equal((await hear('gap:200,tone:400', 'Yes.', 4000, { endOnUnclear: true })).answer, 'allow');
+  const quiet = await hear('gap:200', '', 1500, { endOnUnclear: true });
+  assert.equal(quiet.answer, null);
+  assert.equal(quiet.unclear, false);
 });

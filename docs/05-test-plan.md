@@ -112,7 +112,7 @@ What we learned:
 - **Most false denies are "denial" heard as "Deny."** A few are a stray "No." after other speech ("Yes, please do it" then "No.").
 - **Changes made from this data:**
   - Every answer phrase is now in the speech-model hint ("wait" had been written as "We", "don't" as "Done").
-  - Deny and defer accept confidence 0.4, since they only hand back to the keyboard; allow keeps the model's own bar (0.5 for base.en, 0.6 for tiny.en).
+  - Deny and defer accept confidence 0.4, since they only hand back to the keyboard; allow keeps the model's own bar (now 0.4 for base.en, 0.6 for tiny.en).
   - An allow is rejected if unclear speech came before it in the window, or if the transcript contains digits.
   - "approved" counts as allow.
 
@@ -120,7 +120,26 @@ What we learned:
 - **small.en is more accurate but not safe.** It approved 5 times by mistake, all at high confidence (0.92–0.99): "allowance" heard as "Allow." (4 times, Mandarin and Vietnamese accents) and "approve it later maybe" heard as "Approve." Raising the allow bar to 0.8 removes none of them, so small.en is not used. It is also larger (488 MB) and slower.
 - **Model speed per clip:** on Apple silicon, 0.6 s for tiny.en, 0.5–0.65 s for base.en and 0.7 s for small.en. On a 4-thread Linux CPU (Docker), 4.2 s for tiny.en and 10.2 s for base.en.
 
-**Gate status: not passing.** Safety passes with base.en (0 false allows). Accuracy (72% / 81%) and false denies (1.8%) do not. Voice approval in v0.1 is labelled beta, and every miss falls back to the keyboard dialog.
+### Accuracy changes for v0.1.0
+
+Three changes, each scored again on the same 2,492 recordings with base.en:
+1. **Allow bar 0.5 → 0.4.**
+2. **One re-ask after unclear speech.** The scorer copies the broker: the first window ends at unclear speech, then one more try. The retry replays the same speaker and phrase recorded at another distance (near → mid, mid → near, far → mid), a stand-in for saying it again. The negative and noise sets have one recording each, so their retry replays the same audio: the strict case for false allows, and no accuracy gain there.
+3. **The prompt asks for "go ahead" or "no"**, the best-recognised pair. Recordings can't measure what people say when prompted, so the table also shows accuracy on the prompted words.
+
+| | Before (bar 0.5) | Bar 0.4 | Bar 0.4 + re-ask |
+|---|---|---|---|
+| Positive, all 14 phrases | 71.7% | 72.5% | **79.3%** |
+| Positive, "go ahead" + "no" (the new prompt) | 90.5% | 90.5% | **94.6%** |
+| Positive, "yes" + "no" (the old prompt) | 76.8% | 79.2% | 83.3% |
+| Negative: false allows / false denies | 0 / 12 | 0 / 12 | **0** / 12 (1.8%) |
+| Noise: accuracy, false allows | 80.9%, 0 | 82.0%, 0 | 82.0%, **0** |
+
+With the re-ask, by phrase: show me 100%, stop 98%, go ahead 96%, no 93%, reject 82%, deny 75%, yes 74%, don't 74%, wait 71%, allow 64%, approve 54%. By speaker group: LibriTTS-R 98%, `say` 92%, UK/US others 80%, L2 accents 64%. By distance: near 80%, mid 80%, far 78%. 321 of 1,176 positive trials used the re-ask.
+
+The lower bar gained less than its right-word count suggested (+0.8 points): most of the recovered "Yes." hearings were then rejected by the settle and only-speech rules, as designed. Every trial is in `test/audio/results/2026-11-27-28-speakers-base-en.json` (bar 0.4) and `…-base-en-reask.json`.
+
+**Gate status: not passing.** Safety passes with base.en (0 false allows, including with the re-ask). Accuracy on all 14 phrases (79% / 82%) and false denies (1.8%) do not. On the prompted words, "go ahead" and "no", accuracy is 94.6%, just under the 95% target. Voice approval in v0.1 is labelled beta, and every miss falls back to the keyboard dialog.
 
 How to run each level:
 

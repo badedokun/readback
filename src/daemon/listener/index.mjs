@@ -15,11 +15,13 @@ import { Segmenter, wav } from './segmenter.mjs';
 /** Pinned models (security §5): Hugging Face ggerganov/whisper.cpp at a fixed revision. */
 const HF = 'https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1';
 // minConfidence: the default bar for "allow" with this model. base.en scores short words lower
-// than tiny.en ("Yes." at 0.59–0.85 where tiny.en gives 0.97); in the 28-speaker set, 0.5 kept
-// 327 of 369 heard allows against 309 at 0.6, and let through no extra wrong one (test plan §4).
+// than tiny.en ("Yes." at 0.59–0.85 where tiny.en gives 0.97). In the 28-speaker set, base.en's
+// right-word allows kept: 309 at 0.6, 327 at 0.5, 346 at 0.4. The allow words heard on
+// non-allow phrases scored 0.93, 0.86 (both caught by the other rules), then 0.33 and below,
+// so 0.4 lets in no new risky one (test plan §4).
 export const MODELS = {
   'tiny.en': { file: 'ggml-tiny.en.bin', url: `${HF}/ggml-tiny.en.bin`, sha256: '921e4cf8686fdd993dcd081a5da5b6c365bfde1162e72b08d75ac75289920b1f', minConfidence: 0.6 },
-  'base.en': { file: 'ggml-base.en.bin', url: `${HF}/ggml-base.en.bin`, sha256: 'a03779c86df3323075f5e796cb2ce5029f00ec8869eee3fdfb897afe36c6d002', minConfidence: 0.5 },
+  'base.en': { file: 'ggml-base.en.bin', url: `${HF}/ggml-base.en.bin`, sha256: 'a03779c86df3323075f5e796cb2ce5029f00ec8869eee3fdfb897afe36c6d002', minConfidence: 0.4 },
 };
 /**
  * The model this machine downloads. macOS: base.en (0 false allows in the 28-speaker audio set,
@@ -49,7 +51,7 @@ const VOCAB_PROMPT = 'Allow. Deny. Yes. No. Approve. Reject. Go ahead. Stop. Don
 // hearing than allow, which always needs the configured confidence.
 export const SAFE_MIN_CONFIDENCE = 0.4;
 
-/** @typedef {{ answer: import('./vocabulary.mjs').Answer|null, heard: string, confidence: number }} Heard */
+/** @typedef {{ answer: import('./vocabulary.mjs').Answer|null, heard: string, confidence: number, unclear?: boolean }} Heard */
 
 export class Listener {
   /** @param {{ log?: import('../../shared/log.mjs').Logger, modelPath?: string }} [opts] */
@@ -116,11 +118,13 @@ export class Listener {
   /**
    * Listen until a confident vocabulary answer, the timeout, or abort. One `rec` stream runs for
    * the whole window; the segmenter cuts it into utterances, recognised one at a time.
+   * With `endOnUnclear`, the first speech that is not an accepted answer ends the window and
+   * returns `{ answer: null, unclear: true }`, so the caller can ask again.
    * @param {{ timeoutMs: number, minConfidence: number, signal?: AbortSignal,
-   *           onHeard?: (h: Heard) => void }} opts
-   * @returns {Promise<Heard|null>} the accepted answer, or null
+   *           onHeard?: (h: Heard) => void, endOnUnclear?: boolean }} opts
+   * @returns {Promise<Heard|null>} the accepted answer, an unclear result, or null
    */
-  async listen({ timeoutMs, minConfidence: configured, signal, onHeard }) {
+  async listen({ timeoutMs, minConfidence: configured, signal, onHeard, endOnUnclear = false }) {
     // 0 (the config default) means the model's own default bar.
     const minConfidence = configured || this.model.minConfidence;
     const work = mkdtempSync(join(tmpdir(), 'readback-'));
@@ -166,7 +170,11 @@ export class Listener {
         onHeard?.(heard);
         this.log?.info('listener.heard', { answer: heard.answer, confidence: round(heard.confidence) });
         if (heard.answer && heard.answer !== 'allow' && heard.confidence >= Math.min(minConfidence, SAFE_MIN_CONFIDENCE)) return heard;
-        if (heard.answer !== 'allow' || heard.confidence < minConfidence) { unclear = true; continue; }
+        if (heard.answer !== 'allow' || heard.confidence < minConfidence) {
+          if (endOnUnclear) return { ...heard, answer: null, unclear: true };
+          unclear = true;
+          continue;
+        }
         // Fail closed: an allow must be the only thing said in the window. Unclear speech
         // before it ("The build is green…" heard as junk, then "Yes.") means it is not an answer.
         if (unclear) { this.log?.info('listener.unclear_before_allow'); continue; }
@@ -183,6 +191,7 @@ export class Listener {
         if (stop.aborted) break;
         if (settled) return heard;
         this.log?.info('listener.unsettled', { heard: heard.answer });
+        if (endOnUnclear) return { ...heard, answer: null, unclear: true };
       }
       return null;
     } finally {

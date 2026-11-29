@@ -21,7 +21,7 @@ Readback:  "Added a rate limiter to the login route. Tests pass. Want me to comm
 
 ## Status
 
-**M2 in progress (v0.1). Voice approval is beta:** in 2,492 recorded test answers on macOS it never approved by mistake, but it missed about 3 in 10, which then fall back to the keyboard (test plan §4). Spoken turn summaries, attention alerts, `/readback:*` commands and voice approval work on macOS and pass the live acceptance run (`spike/run_m1_live.py`). Linux engines and the Linux listener pass their smoke tests. The marketplace install arrives with v0.1.
+**M2 in progress (v0.1). Voice approval is beta:** in 2,492 recorded test answers on macOS it never approved by mistake. It heard 94.6% of "go ahead" and "no" (the words it asks for) and 79% of all accepted phrases. A miss falls back to the keyboard (test plan §4). Spoken turn summaries, attention alerts, `/readback:*` commands and voice approval work on macOS and pass the live acceptance run (`spike/run_m1_live.py`). Linux engines and the Linux listener pass their smoke tests. The marketplace install arrives with v0.1.
 
 ## Install
 
@@ -39,7 +39,7 @@ Then type `/readback:test`.
 
 **Linux:** install `espeak-ng` for speech, or [Piper](https://github.com/rhasspy/piper) for a natural voice (`pip install piper-tts`, then put a voice's `.onnx` and `.onnx.json` in `~/.local/share/readback/voices/`). For voice approval you need `pulseaudio-utils` (works with PipeWire too) and `whisper-cli` built from [whisper.cpp](https://github.com/ggml-org/whisper.cpp).
 
-With voice approval available, the first session downloads the speech model once: Whisper `base.en` (148 MB) on macOS, `tiny.en` (75 MB) on Linux. The URL is pinned and the SHA-256 checked. When Claude asks for permission, Readback reads the request aloud. Say **"yes"** or **"no"**, or just answer on screen: the keyboard always wins. Destructive commands (`rm -rf`, `git push --force`, `sudo`, …) are never approved by voice.
+With voice approval available, the first session downloads the speech model once: Whisper `base.en` (148 MB) on macOS, `tiny.en` (75 MB) on Linux. The URL is pinned and the SHA-256 checked. When Claude asks for permission, Readback reads the request aloud. Say **"go ahead"** or **"no"** ("yes" works too), or just answer on screen: the keyboard always wins. If Readback doesn't catch your answer, it asks once more. Destructive commands (`rm -rf`, `git push --force`, `sudo`, …) are never approved by voice.
 
 ## Configure
 

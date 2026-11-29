@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Broker, describe, isProtected, DEFAULT_NEVER_BY_VOICE } from '../src/daemon/broker.mjs';
+import { Broker, describe, isProtected, DEFAULT_NEVER_BY_VOICE, ASK, REASK } from '../src/daemon/broker.mjs';
 import { SpeechQueue } from '../src/daemon/queue.mjs';
 import { instantEngine, tick } from './helpers.mjs';
 
@@ -23,11 +23,27 @@ function fakeListener(answer, delayMs = 5, { ready = true } = {}) {
   };
 }
 
-function setup(listener) {
+/** Listener double that returns each result in turn ('unclear' = speech that was not an answer). */
+function scriptedListener(results, { onListen = () => {} } = {}) {
+  const calls = [];
+  return {
+    calls,
+    async ready() { return true; },
+    async listen(opts) {
+      calls.push(opts);
+      onListen(calls.length);
+      const r = results[calls.length - 1] ?? null;
+      if (r === 'unclear') return { answer: null, heard: 'hello', confidence: 0.9, unclear: true };
+      return r ? { answer: r, heard: r, confidence: 0.9 } : null;
+    },
+  };
+}
+
+function setup(listener, now) {
   const engine = instantEngine();
   const queue = new SpeechQueue({ engine });
   const tones = [];
-  const broker = new Broker({ queue, listener, tone: (k) => tones.push(k) });
+  const broker = new Broker({ queue, listener, tone: (k) => tones.push(k), ...(now ? { now } : {}) });
   return { engine, broker, tones };
 }
 
@@ -36,7 +52,54 @@ test('voice allow → allow, with tone, after the prompt is spoken', async () =>
   const r = await broker.ask(REQ, SETTINGS, new AbortController().signal);
   assert.deepEqual(r, { decision: 'allow', reason: 'voice' });
   assert.deepEqual(tones, ['allow']);
-  assert.equal(engine.spoken[0], 'Claude wants to edit probe.txt. Say yes or no, or answer on screen.');
+  assert.equal(engine.spoken[0], 'Claude wants to edit probe.txt. Say go ahead or no, or answer on screen.');
+  assert.equal(engine.spoken.length, 1);
+});
+
+test('unclear speech → one re-ask, then a clear allow is accepted', async () => {
+  const listener = scriptedListener(['unclear', 'allow']);
+  const { engine, broker, tones } = setup(listener);
+  const r = await broker.ask(REQ, SETTINGS, new AbortController().signal);
+  assert.deepEqual(r, { decision: 'allow', reason: 'voice' });
+  assert.deepEqual(tones, ['allow']);
+  assert.deepEqual(engine.spoken, [`Claude wants to edit probe.txt. ${ASK}`, REASK]);
+  // The first window ends at unclear speech; the second keeps every rule to its end.
+  assert.deepEqual(listener.calls.map((c) => c.endOnUnclear), [true, false]);
+});
+
+test('unclear twice → no decision, only one re-ask', async () => {
+  const listener = scriptedListener(['unclear', 'unclear', 'allow']);
+  const { engine, broker, tones } = setup(listener);
+  assert.deepEqual(await broker.ask(REQ, SETTINGS, new AbortController().signal), { decision: null, reason: 'unclear' });
+  assert.equal(listener.calls.length, 2);
+  assert.equal(engine.spoken.length, 2);
+  assert.deepEqual(tones, []);
+});
+
+test('silence → no re-ask: the keyboard decides', async () => {
+  const listener = scriptedListener([null, 'allow']);
+  const { engine, broker } = setup(listener);
+  assert.deepEqual(await broker.ask(REQ, SETTINGS, new AbortController().signal), { decision: null, reason: 'timeout' });
+  assert.equal(listener.calls.length, 1);
+  assert.equal(engine.spoken.length, 1);
+});
+
+test('no re-ask when too little time is left before the hook gives up', async () => {
+  let t = 0;
+  const listener = scriptedListener(['unclear', 'allow'], { onListen: () => { t += 23_000; } });
+  const { engine, broker } = setup(listener, () => t);
+  assert.deepEqual(await broker.ask(REQ, SETTINGS, new AbortController().signal), { decision: null, reason: 'unclear' });
+  assert.equal(listener.calls.length, 1);
+  assert.equal(engine.spoken.length, 1);
+});
+
+test('the windows never run past the answer deadline', async () => {
+  let t = 0;
+  const listener = scriptedListener(['unclear', null], { onListen: (n) => { if (n === 1) t += 10_000; } });
+  const { broker } = setup(listener, () => t);
+  await broker.ask(REQ, SETTINGS, new AbortController().signal);
+  assert.equal(listener.calls[0].timeoutMs, 20_000);
+  assert.ok(listener.calls[1].timeoutMs <= 16_000, `second window ${listener.calls[1].timeoutMs} ms`);
 });
 
 test('voice deny → deny', async () => {
