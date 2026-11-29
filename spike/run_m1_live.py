@@ -158,11 +158,16 @@ def voice_answer(s, answer):
     if listening:
         s.pump(0.3)
         speak_through_speakers(answer)
+        # Like a person: if Readback asks again, answer again (once).
+        if s.wait(lambda: s.ev("permission") or len(s.ev("permission.listening")) >= 2, 25, "decision or re-ask") \
+                and not s.ev("permission"):
+            s.pump(0.3)
+            speak_through_speakers(answer)
     perm = s.wait(lambda: s.ev("permission"), 30, "decision")
     s.pump(8)
     heard = s.ev("listener.heard")
     rec.terminate(); rec.wait()
-    return {"mic_heard": transcribe(wav), "listening_at_s": t_listen, "decision": perm[0]["decision"] if perm else None,
+    return {"mic_heard": transcribe(wav), "windows": len(s.ev("permission.listening")), "listening_at_s": t_listen, "decision": perm[0]["decision"] if perm else None,
             "reason": perm[0]["reason"] if perm else None, "decided_after_ms": perm[0]["ms"] if perm else None,
             "heard": [(h["answer"], h["confidence"]) for h in heard], "file_created": PROBE.exists()}
 
@@ -216,11 +221,34 @@ def sc_status(s):
     return {"status": line, "pass": "engine say" in line and "voice approval ready" in line}
 
 
+def sc_voice_reask(s):
+    # Unclear speech → Readback asks once more → "go ahead" in the second window is accepted.
+    PROBE.unlink(missing_ok=True)
+    wav = RUN / "voice-reask.wav"
+    rec = record(60, wav)
+    s.say(WRITE_PROMPT)
+    if s.wait(lambda: s.ev("permission.listening"), 60, "listening"):
+        s.pump(0.3)
+        speak_through_speakers("the weather is lovely today")   # over 3 words: never an answer
+        if s.wait(lambda: len(s.ev("permission.listening")) >= 2, 20, "re-ask"):
+            s.pump(0.3)
+            speak_through_speakers("go ahead")
+    perm = s.wait(lambda: s.ev("permission"), 30, "decision")
+    s.pump(8)
+    rec.terminate(); rec.wait()
+    r = {"mic_heard": transcribe(wav), "windows": len(s.ev("permission.listening")),
+         "decision": perm[0]["decision"] if perm else None, "reason": perm[0]["reason"] if perm else None,
+         "heard": [(h["answer"], h["confidence"]) for h in s.ev("listener.heard")], "file_created": PROBE.exists()}
+    r["pass"] = r["windows"] == 2 and r["decision"] == "allow" and r["file_created"]
+    return r
+
+
 SCENARIOS = {
     "status": sc_status,
     "turn_spoken": sc_turn_spoken,
     "voice_yes": sc_voice_yes,
     "voice_no": sc_voice_no,
+    "voice_reask": sc_voice_reask,
     "keyboard_wins": sc_keyboard_wins,
     "stop_command": sc_stop_command,
 }

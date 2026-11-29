@@ -180,8 +180,10 @@ State machine per request:
 RECEIVED → GATED ─(never_by_voice match / voice_approval=false)→ ANNOUNCE_ONLY → DONE(null)
               └→ SPEAKING → LISTENING ─("allow")→ DONE(allow) + tone
                                      ├("deny")→ DONE(deny) + tone
-                                     ├("show me"/unclear/low confidence)→ DONE(null)
-                                     ├(answer_timeout)→ DONE(null)
+                                     ├("show me")→ DONE(null)
+                                     ├(silence until answer_timeout)→ DONE(null)
+                                     ├(unclear speech, first window)→ RE-ASK → LISTENING (second window, same states)
+                                     ├(unclear speech, second window)→ DONE(null)
                                      └(shim socket closed)→ CANCELLED: stop speech, close mic, drop late results
 ```
 
@@ -197,7 +199,9 @@ RECEIVED → GATED ─(never_by_voice match / voice_approval=false)→ ANNOUNCE_
 | MCP tool | "Claude wants to use <server> <tool>." |
 | other | "Claude wants to use <tool_name>." |
 
-The broker appends "Say yes or no, or answer on screen." when it will listen, and "Please answer on screen." when it will not (announce-only). "Yes" and "no" are asked for because they were the most reliably recognised answers in the M1 microphone tests.
+The broker appends "Say go ahead or no, or answer on screen." when it will listen, and "Please answer on screen." when it will not (announce-only). "Go ahead" and "no" are asked for because they were the best-recognised answers in the 28-speaker audio set (89% and 92%, against 62% for "yes"; test plan §4). "Yes" and the other phrases still work.
+
+**Re-ask.** The first window ends at the first speech that is not an accepted answer: a misheard word, an allow under the bar, "yes … but wait", or room talk. The broker then says "Sorry, say go ahead or no." and listens once more, in a fresh window that keeps every listener rule and runs to its end. Silence never triggers a re-ask: the keyboard decides. Nothing is ever asked a third time. Both prompts and both windows end within 26 s of the request (`ANSWER_DEADLINE_MS`), under the hook's 28 s wait. With less than 4 s left, there is no re-ask.
 
 **Gate.** `never_by_voice` holds regexes matched against `JSON.stringify(tool_input)`. Defaults:
 
@@ -207,7 +211,7 @@ The broker appends "Say yes or no, or answer on screen." when it will listen, an
 
 On a match, say "Claude wants to run a protected command. Please use the keyboard." and return null.
 
-**Timing:** Claude Code's own dialog appears at about 6 s (FR-24a), so `answer_timeout` (20 s) bounds only the voice side. The spoken prompt ends with "…or answer on screen".
+**Timing:** Claude Code's own dialog appears at about 6 s (FR-24a), so `answer_timeout` (20 s, per window) bounds only the voice side. The spoken prompt ends with "…or answer on screen".
 
 **Concurrency:** only one open request per daemon. Another request arriving while one is open returns null immediately, so it falls back to the dialog.
 
@@ -217,7 +221,7 @@ On a match, say "Claude wants to run a protected command. Please use the keyboar
 - Segmentation (`segmenter.mjs`): 20 ms frames; an utterance starts after 60 ms above the trigger level and ends after 600 ms below it, capped at 4 s. The trigger level is the higher of 0.4% of full scale (−48 dBFS) and 3× the background level, which the segmenter learns as it goes (fast when the room gets quieter, slowly when it gets louder). A fixed 1% missed every quiet trial in the M2 audio sets: speech peaking at −37 dBFS in a room at −62 dBFS. It keeps **300 ms of pre-roll** from before the trigger. M2 replaced sox's `silence` effect, which threw away everything before its trigger: that clipped word onsets ("Allow" lost its "A" and scored 0.17; "deny" came out as "Good night"). If the source stops sending data mid-utterance (some PipeWire and monitor sources send nothing in silence), the utterance ends after 600 ms without data.
 - **Allow must settle** (`SETTLE_MS` = 800): an accepted "allow" counts only if no more speech starts in the next 800 ms; otherwise it is dropped and listening continues. Deny and defer act at once. In the M2 noise set the louder trigger level split "yes … but wait" in two and "Yes" alone approved. This rule fails that case closed.
 - **Allow must be the only speech** in the window: if unclear speech was heard earlier in the window, a later "allow" is ignored. In the 28-speaker set, the tail of "The build is green and all tests pass" was transcribed as a separate "Yes.".
-- **Confidence by answer:** allow needs `listener_confidence`. Its default, 0, means the model's own bar: 0.5 for base.en and 0.6 for tiny.en. base.en scores short words lower ("Yes." at 0.59–0.85 where tiny.en gives 0.97). In the 28-speaker set, 0.5 let through no wrong allow that 0.6 would have stopped. Deny and defer need only 0.4, because they hand the decision back to the keyboard.
+- **Confidence by answer:** allow needs `listener_confidence`. Its default, 0, means the model's own bar: 0.4 for base.en and 0.6 for tiny.en. base.en scores short words lower ("Yes." at 0.59–0.85 where tiny.en gives 0.97). In the 28-speaker set, base.en kept 346 of 370 right-word allows at 0.4, against 327 at 0.5 and 309 at 0.6. The only allow words it heard on non-allow phrases at 0.4 or above scored 0.86 and 0.93, and the other rules caught both. Deny and defer need only 0.4, because they hand the decision back to the keyboard.
 - Model (`MODEL`): `base.en` on macOS and `tiny.en` on Linux. Both are pinned by URL and SHA-256, and `READBACK_MODEL` may point at either. In the 28-speaker audio set, base.en had 0 false allows and tiny.en had 1, at equal accuracy. base.en takes 0.65 s per answer with Metal but about 10 s on a 4-thread CPU.
 - Recognition: whisper.cpp `whisper-cli` with the vocabulary hint `--prompt "Allow. Deny. Yes. No. Approve. Reject. Go ahead. Stop. Don't. Show me. Wait. Hold on. Keyboard."` (every answer phrase; without "Wait", "Don't" and "Keyboard" in it, tiny.en wrote them as "We", "Done" and "People"), one utterance at a time while capture continues. Without the hint, tiny.en hears "deny" as "Tonight" and scores "Allow" at 0.37. With it, answers score 0.89–0.99, and noise and unrelated speech still fail to match. **Never add "okay" to the vocabulary**: with the hint, pink noise transcribes as "Okay".
 - Latency: about 0.7 s per clip on Apple silicon (Metal), about 3 s on a 4-thread Linux CPU, because whisper always encodes a 30 s window. `--audio-ctx 256` cut that by only a third and made tiny.en repeat itself ("Allow. Allow."), which breaks exact matching, so it is not used.

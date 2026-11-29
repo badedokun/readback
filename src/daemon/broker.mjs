@@ -9,6 +9,13 @@ export const DEFAULT_NEVER_BY_VOICE = [
   String.raw`kubectl\s+delete`, String.raw`gcloud\s+.*\bdelete\b`,
 ];
 const POST_PLAYBACK_GAP_MS = 250;
+// The hook waits 28 s for a decision; everything (prompts and both windows) ends before that.
+const ANSWER_DEADLINE_MS = 26_000;
+const MIN_REASK_WINDOW_MS = 4_000;
+// "go ahead" and "no" are the best-recognised answers (test plan §4: 89% and 92% across
+// 28 speakers, against 62% for "yes"). "Yes" still works.
+export const ASK = 'Say go ahead or no, or answer on screen.';
+export const REASK = 'Sorry, say go ahead or no.';
 const HANDLED_WINDOW_MS = 30_000;
 
 /**
@@ -103,23 +110,34 @@ export class Broker {
       return { decision: null, reason: s.voiceApproval ? 'listener-unavailable' : 'announce-only' };
     }
 
-    // "yes"/"no" are the most reliably recognised answers (M1 mic measurements).
-    const { id, outcome } = say(`${description} Say yes or no, or answer on screen.`);
-    const onAbort = () => this.queue.cancel(id);
+    const deadline = this.now() + ANSWER_DEADLINE_MS;
+    /** @type {number | null} */ let id = null;
+    const onAbort = () => { if (id !== null) this.queue.cancel(id); };
     signal.addEventListener('abort', onAbort, { once: true });
     try {
-      if (await outcome !== 'played' || signal.aborted) return cancelledOr(signal, 'not-played');
-      await sleep(POST_PLAYBACK_GAP_MS, signal);              // FR-26: never hear our own voice
-      if (signal.aborted) return cancelledOr(signal, 'cancelled');
-      this.log?.info('permission.listening', { tool: req.tool_name });
-      const heard = await /** @type {NonNullable<Broker['listener']>} */ (this.listener).listen({
-        timeoutMs: s.answerTimeoutMs, minConfidence: s.minConfidence, signal,
-      });
-      // FR-24b: a request answered on screen is final. Never apply a late voice answer.
-      if (signal.aborted) return { decision: null, reason: 'cancelled' };
-      if (heard?.answer === 'allow') { this.tone('allow'); return { decision: 'allow', reason: 'voice' }; }
-      if (heard?.answer === 'deny') { this.tone('deny'); return { decision: 'deny', reason: 'voice' }; }
-      return { decision: null, reason: heard?.answer === 'defer' ? 'defer' : 'timeout' };
+      // Ask, then listen. Speech that is not a clear answer (room talk, a misheard word,
+      // "yes… but wait") gets one second chance in a fresh window; the second window keeps
+      // every rule and ends in the keyboard dialog if it is unclear too.
+      for (const [prompt, last] of /** @type {const} */ ([[`${description} ${ASK}`, false], [REASK, true]])) {
+        const spoken = say(prompt);
+        id = spoken.id;
+        if (await spoken.outcome !== 'played' || signal.aborted) return cancelledOr(signal, 'not-played');
+        await sleep(POST_PLAYBACK_GAP_MS, signal);              // FR-26: never hear our own voice
+        if (signal.aborted) return cancelledOr(signal, 'cancelled');
+        this.log?.info('permission.listening', { tool: req.tool_name, reask: last });
+        const heard = await /** @type {NonNullable<Broker['listener']>} */ (this.listener).listen({
+          timeoutMs: Math.min(s.answerTimeoutMs, deadline - this.now()), minConfidence: s.minConfidence,
+          signal, endOnUnclear: !last,
+        });
+        // FR-24b: a request answered on screen is final. Never apply a late voice answer.
+        if (signal.aborted) return { decision: null, reason: 'cancelled' };
+        if (heard?.answer === 'allow') { this.tone('allow'); return { decision: 'allow', reason: 'voice' }; }
+        if (heard?.answer === 'deny') { this.tone('deny'); return { decision: 'deny', reason: 'voice' }; }
+        if (heard?.answer === 'defer') return { decision: null, reason: 'defer' };
+        if (!heard?.unclear) return { decision: null, reason: 'timeout' };     // silence: the keyboard decides
+        if (deadline - this.now() < MIN_REASK_WINDOW_MS) return { decision: null, reason: 'unclear' };
+      }
+      return { decision: null, reason: 'unclear' };
     } finally {
       signal.removeEventListener('abort', onAbort);
     }
