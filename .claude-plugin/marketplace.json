@@ -7,7 +7,7 @@
       "name": "readback",
       "source": "./",
       "description": "Spoken turn summaries, attention alerts and voice approval of permission prompts. Local by default.",
-      "version": "0.1.0-alpha.0",
+      "version": "0.1.0",
       "category": "productivity",
       "tags": ["voice", "accessibility", "tts", "hooks"]
     }

@@ -8,6 +8,7 @@ import { spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, existsSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const ROOT = new URL('..', import.meta.url).pathname;
 const SHIM = join(ROOT, 'bin', 'readback-hook.mjs');
@@ -159,6 +160,25 @@ test('e2e: protected command is never voice-approved', async () => {
 test('e2e: daemon socket is private (0600)', async () => {
   const { statSync } = await import('node:fs');
   assert.equal(statSync(env.READBACK_SOCKET).mode & 0o777, 0o600);
+});
+
+test('e2e: the data directory is private and usable (0700, not 0600 from the socket umask)', async () => {
+  const { statSync } = await import('node:fs');
+  assert.equal(statSync(env.READBACK_DATA_DIR).mode & 0o777, 0o700);
+  assert.ok(existsSync(join(env.READBACK_DATA_DIR, 'readback.log')));
+});
+
+test('daemon: a socket path too long for the OS is refused, not silently cut', async () => {
+  const d = tmp();
+  const sock = join(d, 'x'.repeat(120), 'rb.sock');
+  const code = await new Promise((resolve) => {
+    const p = spawn(process.execPath, [fileURLToPath(new URL('../src/daemon/main.mjs', import.meta.url))], {
+      env: { ...process.env, READBACK_SOCKET: sock, READBACK_DATA_DIR: join(d, 'data'), READBACK_CONFIG: join(d, 'c.toml'),
+        READBACK_ENGINE: `record:${join(d, 's.jsonl')}`, READBACK_MODEL: join(d, 'none.bin') }, stdio: 'ignore' });
+    p.on('exit', resolve);
+  });
+  assert.equal(code, 1);
+  assert.match(readFileSync(join(d, 'data', 'readback.log'), 'utf8'), /daemon\.socket\.too_long/);
 });
 
 test('daemon: sessions whose Claude Code process exited are pruned', async () => {
