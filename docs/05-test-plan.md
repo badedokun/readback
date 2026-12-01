@@ -100,7 +100,7 @@ Positive results by group (base.en):
 - **Speakers:** LibriTTS-R (US) 91%, `say` 81%, UK/US others 70%, L2 accents 55% (at bar 0.6).
 - **Distance:** near 73%, mid 72%, far 70%. Distance is no longer the problem.
 
-Every trial is in `test/audio/results/2026-11-27-28-speakers-{tiny,base,small}-en.json`. The recordings themselves (288 MB) stay out of the repository.
+Every trial is in `2026-11-27-28-speakers-{tiny,base,small}-en.json` in [audio-results-v0.1.0.zip](https://github.com/badedokun/readback/releases/download/v0.1.0/audio-results-v0.1.0.zip) (per-trial files are too large for the repository; `test/audio/results/summary.json` has each file's summary). The recordings themselves (288 MB) stay out of the repository.
 
 What we learned:
 - **False allows.** The first scoring pass, before the M2 listener changes below, had one per model:
@@ -137,7 +137,7 @@ Three changes, each scored again on the same 2,492 recordings with base.en:
 
 With the re-ask, by phrase: show me 100%, stop 98%, go ahead 96%, no 93%, reject 82%, deny 75%, yes 74%, don't 74%, wait 71%, allow 64%, approve 54%. By speaker group: LibriTTS-R 98%, `say` 92%, UK/US others 80%, L2 accents 64%. By distance: near 80%, mid 80%, far 78%. 321 of 1,176 positive trials used the re-ask.
 
-The lower bar gained less than its right-word count suggested (+0.8 points): most of the recovered "Yes." hearings were then rejected by the settle and only-speech rules, as designed. Every trial is in `test/audio/results/2026-11-27-28-speakers-base-en.json` (bar 0.4) and `…-base-en-reask.json`.
+The lower bar gained less than its right-word count suggested (+0.8 points): most of the recovered "Yes." hearings were then rejected by the settle and only-speech rules, as designed. Every trial is in `2026-11-27-28-speakers-base-en.json` (bar 0.4) and `…-base-en-reask.json`.
 
 Gate status after these changes: see round 2 below.
 
@@ -168,7 +168,7 @@ What was tried and dropped:
 
 The 7 false denies left in the tuning set are all the model returning a clean answer word for longer speech: "denial" as "Deny." (5, at 0.48–0.93), "nobody" as "No." (0.87) and "stop the music" as "Stop." (0.83). No listener rule can tell these from a real answer.
 
-Every trial is in `test/audio/results/2026-11-27-28-speakers-base-en-reask-round2.json` and `2026-11-30-holdout-10-speakers-base-en-reask-{before,round2}.json`. `score-sets.mjs` takes `AUDIO_VARIANT` to try other whisper settings without changing the listener.
+Every trial is in `2026-11-27-28-speakers-base-en-reask-round2.json` and `2026-11-30-holdout-10-speakers-base-en-reask-{before,round2}.json`. `score-sets.mjs` takes `AUDIO_VARIANT` to try other whisper settings without changing the listener.
 
 **Gate status.** Safety passes on both sets: 0 false allows in 3,422 trials. The prompted words, "go ahead" and "no", pass: 96.4% on the tuning set and 60/60 on held-out speakers. False denies pass on the held-out speakers (0.83%) and miss by one on the tuning set (7 of 672; the gate allows 6). Accuracy on all 14 phrases (80% / 84%) and on non-native accents (65–69%) does not pass and will not with base.en. Voice approval in v0.1 stays labelled beta, and every miss falls back to the keyboard dialog.
 

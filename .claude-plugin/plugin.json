@@ -2,6 +2,14 @@
   "name": "readback",
   "version": "0.1.0",
   "description": "Hear Claude Code: spoken turn summaries and voice approval of permission prompts.",
-  "author": { "name": "Readback contributors" },
-  "license": "MIT"
+  "author": {
+    "name": "Readback contributors"
+  },
+  "license": "MIT",
+  "network": {
+    "hosts": [
+      "huggingface.co",
+      "*.hf.co"
+    ]
+  }
 }
