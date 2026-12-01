@@ -4,3 +4,6 @@ dist/
 *.log
 spike/fixtures/raw/
 spike/.mode
+# Too large for the plugin directory (non-image files must be under 256 KiB): published as release assets.
+docs/media/*.mp4
+test/audio/results/2026-*.json
