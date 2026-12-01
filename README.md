@@ -10,7 +10,7 @@
 
 - **You talk** with Claude Code's built-in `/voice` dictation.
 - **Readback speaks** through Claude Code hooks: a short summary at the end of each turn, plus alerts when Claude is idle or needs permission. It never reads code, diffs or paths aloud.
-- **You answer permission prompts by voice:** "allow", "deny", or "show me". Anything unclear, and any protected command, falls back to the normal keyboard dialog.
+- **You answer permission prompts by voice:** say "go ahead" or "no", or "show me" to answer on screen. Anything unclear, and any protected command, falls back to the normal keyboard dialog.
 - **Stop it** with `/readback:stop`, or by sending any prompt.
 - **Local by default.** It uses your system voice (`say` on macOS, Piper or espeak-ng on Linux), and nothing about your sessions leaves your machine.
 
