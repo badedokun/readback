@@ -31,6 +31,7 @@ export const MODELS = {
 export const MODEL = process.platform === 'darwin' ? MODELS['base.en'] : MODELS['tiny.en'];
 const PINNED = new Map(Object.values(MODELS).map((m) => [m.sha256, m]));
 
+const RETRY_DOWNLOAD_MS = 5 * 60_000;
 const MAX_UTTERANCE_S = 4;
 // Minimum RMS trigger as a fraction of full scale (-48 dBFS); the segmenter also stays 3x
 // above the learned background level. M2: at 1% the mic missed every quiet trial (speech
@@ -49,7 +50,12 @@ export const SETTLE_MS = 800;
 const VOCAB_PROMPT = 'Allow. Deny. Yes. No. Approve. Reject. Go ahead. Stop. Don\'t. Show me. Wait. Hold on. Keyboard.';
 // Deny and defer only hand the decision back (keyboard); they may accept a less certain
 // hearing than allow, which always needs the configured confidence.
-export const SAFE_MIN_CONFIDENCE = 0.4;
+// 0.3 (was 0.4): a clear "No." from one voice scored 0.33; in the 28-speaker set the
+// lower bar added no false deny (accuracy round 2, test plan §4).
+export const SAFE_MIN_CONFIDENCE = 0.3;
+// Deny and defer heard after unclear speech in the same window (accuracy round 2: false denies
+// 12 → 7 in the 28-speaker set, no right answer lost).
+export const AFTER_UNCLEAR_MIN_CONFIDENCE = 0.75;
 
 /** @typedef {{ answer: import('./vocabulary.mjs').Answer|null, heard: string, confidence: number, unclear?: boolean }} Heard */
 
@@ -61,6 +67,7 @@ export class Listener {
     /** @type {boolean|null} */ this.modelVerified = null;
     /** The pinned model in use, once verified. */ this.model = MODEL;
     /** @type {Promise<boolean>|null} */ this.downloading = null;
+    /** When the last download failed (ms). */ this.failedAt = -Infinity;
   }
 
   /** What is missing, if anything. @returns {string[]} */
@@ -88,6 +95,8 @@ export class Listener {
   ensureModel() {
     if (existsSync(this.modelPath)) return Promise.resolve(true);
     if (process.env.READBACK_MODEL) return Promise.resolve(false);
+    // After a failed download, wait before trying again: every prompt may ask for the model.
+    if (!this.downloading && Date.now() - this.failedAt < RETRY_DOWNLOAD_MS) return Promise.resolve(false);
     this.downloading ??= (async () => {
       const dir = join(this.modelPath, '..');
       mkdirSync(dir, { recursive: true });
@@ -106,6 +115,7 @@ export class Listener {
         return true;
       } catch (e) {
         rmSync(tmp, { force: true });
+        this.failedAt = Date.now();
         this.log?.warn('model.download.fail', { error: String(e) });
         return false;
       } finally {
@@ -169,7 +179,10 @@ export class Listener {
         if (!heard) continue;
         onHeard?.(heard);
         this.log?.info('listener.heard', { answer: heard.answer, confidence: round(heard.confidence) });
-        if (heard.answer && heard.answer !== 'allow' && heard.confidence >= Math.min(minConfidence, SAFE_MIN_CONFIDENCE)) return heard;
+        // After other speech in this window, a short answer is less certain to be one ("Sure."
+        // then a sound heard as "No."): deny and defer then need a firmer hearing.
+        const safeBar = Math.min(minConfidence, SAFE_MIN_CONFIDENCE);
+        if (heard.answer && heard.answer !== 'allow' && heard.confidence >= (unclear ? Math.max(safeBar, AFTER_UNCLEAR_MIN_CONFIDENCE) : safeBar)) return heard;
         if (heard.answer !== 'allow' || heard.confidence < minConfidence) {
           if (endOnUnclear) return { ...heard, answer: null, unclear: true };
           unclear = true;
@@ -179,13 +192,15 @@ export class Listener {
         // before it ("The build is green…" heard as junk, then "Yes.") means it is not an answer.
         if (unclear) { this.log?.info('listener.unclear_before_allow'); continue; }
         // Fail closed: more speech right after "yes" means the answer was not finished.
+        // Speech means an utterance starting (60 ms loud). A shorter blip, such as a click, is not
+        // speech; if one is under way when the wait ends, wait until it ends or becomes speech.
         const settled = await new Promise((resolve) => {
-          const check = () => queue.length > 0 || seg.active || seg.loud > 0;
+          const check = () => queue.length > 0 || seg.active;
           if (check()) { resolve(false); return; }
           const t0 = Date.now();
           const poll = setInterval(() => {
             if (stop.aborted || check()) { clearInterval(poll); resolve(false); }
-            else if (Date.now() - t0 >= SETTLE_MS) { clearInterval(poll); resolve(true); }
+            else if (Date.now() - t0 >= SETTLE_MS && seg.loud === 0) { clearInterval(poll); resolve(true); }
           }, 20);
         });
         if (stop.aborted) break;

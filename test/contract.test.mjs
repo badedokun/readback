@@ -98,6 +98,19 @@ test('prompt: /readback:* is blocked with suppressOriginalPrompt; plain prompts 
   assert.equal(seen[1].name, 'stop');
 });
 
+test('prompt: "/readback mute" (space, as Claude Code also accepts) is a command; other /readback text is not', async () => {
+  const d = tmp(); const sock = join(d, 's.sock');
+  const { server, seen } = await fakeDaemon(sock, { command: { message: 'muted' } });
+  const prompt = (p) => JSON.stringify({ session_id: 's1', cwd: '/tmp', hook_event_name: 'UserPromptSubmit', prompt: p });
+  const spaced = await runShim('prompt', prompt('/readback mute'), { READBACK_SOCKET: sock });
+  const other = await runShim('prompt', prompt('/readback is great, tell me more'), { READBACK_SOCKET: sock });
+  server.close();
+  assert.deepEqual(JSON.parse(spaced.out), { decision: 'block', reason: 'readback: muted', suppressOriginalPrompt: true });
+  assert.equal(other.out, '');
+  assert.deepEqual(seen.map((m) => m.type), ['stop', 'command', 'stop']);
+  assert.equal(seen[1].name, 'mute');
+});
+
 test('stop: forwards last_assistant_message, never the transcript; stop_hook_active is ignored', async () => {
   const d = tmp(); const sock = join(d, 's.sock');
   const { server, seen } = await fakeDaemon(sock, {});
@@ -129,7 +142,7 @@ test('e2e: session start spawns the daemon; a turn is summarized and spoken', as
   await runShim('session-start', fixture('session-start'), env);
   await runShim('stop', fixture('stop'), env);
   await wait(200);
-  assert.deepEqual(heard(), ['I added a rate limiter to rateLimit.ts. Want me to commit this?']);
+  assert.deepEqual(heard(), ['I added a rate limiter to rateLimit.ts. Want me to commit this? Answer on screen.']);
 });
 
 test('e2e: idle alert names the project; /readback:status reports through the block reason', async () => {
@@ -194,4 +207,17 @@ test('daemon: sessions whose Claude Code process exited are pruned', async () =>
   now = 2000;
   d.prune(1000, () => true);
   assert.deepEqual([...d.sessions.keys()], ['live']);
+});
+
+test('daemon: a session open before install (no hello) still fetches the model on first command or permission', async () => {
+  const { Daemon } = await import('../src/daemon/daemon.mjs');
+  const { nullLogger } = await import('../src/shared/log.mjs');
+  let fetches = 0;
+  const listener = { missing: () => ['model'], ensureModel: () => { fetches++; return Promise.resolve(false); }, ready: async () => false };
+  const d = new Daemon({ engine: null, listener, log: nullLogger(), loadConfig: () => ({ voice_approval: true }) });
+  await d.handle({ type: 'command', session: 'old', cwd: '/a', name: 'status', args: '' }, new AbortController().signal);
+  assert.equal(fetches, 1);
+  const off = new Daemon({ engine: null, listener, log: nullLogger(), loadConfig: () => ({ voice_approval: false }) });
+  await off.handle({ type: 'command', session: 'old', cwd: '/a', name: 'status', args: '' }, new AbortController().signal);
+  assert.equal(fetches, 1, 'voice approval off: no download');
 });

@@ -18,7 +18,11 @@ import { correct, summarize } from './sets.mjs';
 const MIN_CONFIDENCE = Number(process.env.AUDIO_MIN_CONFIDENCE ?? 0);
 const WINDOW_MS = 9000;
 const REASK = process.env.AUDIO_REASK === '1';
-const RETRY_LEVEL = { near: 'mid', mid: 'near', far: 'mid' };
+// AUDIO_VARIANT='{"name":"x","args":["--prompt","..."]}': whisper arguments replacing the
+// listener's own --prompt (experiments only). Output: scores-<model>[-reask]-<name>.json.
+const VARIANT_SPEC = process.env.AUDIO_VARIANT ? JSON.parse(process.env.AUDIO_VARIANT) : null;
+const VARIANT = VARIANT_SPEC?.args ?? null;
+const RETRY_LEVEL ={ near: 'mid', mid: 'near', far: 'mid' };
 const here = fileURLToPath(new URL('.', import.meta.url));
 
 if (process.argv[2] === '--worker') {
@@ -28,6 +32,21 @@ if (process.argv[2] === '--worker') {
   process.env.READBACK_CAPTURE_CMD = join(here, 'replay.mjs');
   const { Listener, MODELS } = await import('../../src/daemon/listener/index.mjs');
   const listener = new Listener();
+  if (VARIANT) {
+    // Experiment: recognise with other whisper settings. The listener's own rules are unchanged.
+    const { parseWhisperJson } = await import('../../src/daemon/listener/index.mjs');
+    const { existsSync, readFileSync: read } = await import('node:fs');
+    listener.recognise = async (wav, stop) => {
+      const base = wav.replace(/\.wav$/, '');
+      const args = ['-m', model, '-f', wav, '-l', 'en', '-np', '-nt', '-oj', '-ojf', '-of', base, ...VARIANT];
+      const code = await new Promise((resolve) => {
+        const c = spawn('whisper-cli', args, { stdio: 'ignore' });
+        stop.addEventListener('abort', () => c.kill(), { once: true });
+        c.once('exit', resolve); c.once('error', () => resolve(null));
+      });
+      return code === 0 && existsSync(`${base}.json`) ? parseWhisperJson(read(`${base}.json`, 'utf8')) : null;
+    };
+  }
   const pinned = Object.values(MODELS).find((m) => basename(model) === m.file);
   if (pinned) listener.model = pinned;
   else if (!MIN_CONFIDENCE) { console.error(`unknown model ${model}: set AUDIO_MIN_CONFIDENCE`); process.exit(2); }
@@ -73,7 +92,7 @@ await Promise.all(parts.map((part) => new Promise((resolve, reject) => {
   p.on('exit', (c) => (c === 0 ? resolve(undefined) : reject(new Error(`worker exited ${c}`))));
 })));
 const summary = summarize(rows);
-const name = basename(model).replace(/^ggml-|\.bin$/g, '') + (REASK ? '-reask' : '');
+const name = basename(model).replace(/^ggml-|\.bin$/g, '') + (REASK ? '-reask' : '') + (VARIANT_SPEC ? `-${VARIANT_SPEC.name}` : '');
 const file = join(dir, `scores-${name}.json`);
 writeFileSync(file, JSON.stringify({ model: name, min_confidence: MIN_CONFIDENCE, reask: REASK, recorded: manifest.started, summary, rows }, null, 2));
 console.log(JSON.stringify(summary, null, 2));

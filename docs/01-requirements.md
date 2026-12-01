@@ -44,7 +44,7 @@ Priority: **M** = must (v0.1), **S** = should (v0.1 if time allows), **C** = cou
 |---|---|---|
 | FR-01 | When a Claude turn ends (Stop hook), Readback speaks a summary of `last_assistant_message`, following the speech rules (§6). | M |
 | FR-02 | Turns shorter than `min_turn_seconds` (default 10 s) stay silent in Brief mode. | M |
-| FR-03 | If Claude's final message ends with a question to the user, the summary includes that question, verbatim if it is 20 words or fewer. | M |
+| FR-03 | If Claude's final message ends with a question to the user, the summary includes that question, verbatim if it is 20 words or fewer. A summary that ends with a question is followed by "Answer on screen.": Readback listens only on permission prompts, and a spoken question otherwise invites a spoken answer that nothing hears (dogfood, v0.1.0). | M |
 | FR-04 | Subagent completions (SubagentStop) stay silent unless they failed. | S |
 
 ### 4.2 Attention alerts

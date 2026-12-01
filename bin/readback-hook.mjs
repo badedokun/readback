@@ -16,7 +16,9 @@ const PERMISSION_WAIT_MS = 28_000;   // 2 s under the 30 s hook timeout
 const COMMAND_WAIT_MS = 1_000;
 const ASYNC_WAIT_MS = 1_500;
 const CONNECT_RETRY_MS = 300;
-const COMMAND_RE = /^\/readback:(\w+)\s*(.*)$/s;
+// Claude Code runs "/readback mute" as well as "/readback:mute"; both reach this hook as typed.
+const COMMAND_RE = /^\/readback(?::|\s+)(\w+)\b\s*(.*)$/s;
+const COMMANDS = new Set(['mode', 'mute', 'rate', 'repeat', 'status', 'stop', 'test', 'unmute', 'voice']);
 
 const event = process.argv[2] ?? '';
 
@@ -62,7 +64,8 @@ async function main() {
     }
     case 'prompt': {
       const prompt = String(input.prompt ?? '').trim();
-      const m = COMMAND_RE.exec(prompt);
+      const hit = COMMAND_RE.exec(prompt);
+      const m = hit && COMMANDS.has(hit[1]) ? hit : null;
       // FR-31: any prompt stops speech. For a command, the stop rides on the same connection.
       if (!m) {
         await sendOnly({ type: 'stop', session }, { spawnIfMissing: false });
