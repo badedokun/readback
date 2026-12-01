@@ -2,15 +2,15 @@
 
 **Hear Claude Code.** Readback is a free, open-source Claude Code plugin that speaks a one- or two-sentence summary when Claude finishes, tells you when Claude needs you, and lets you approve or deny permission prompts by voice.
 
-[![Readback demo: Claude asks to create TODO.md, Readback reads the request aloud, "Go ahead" approves it, and Readback speaks the summary](docs/media/demo.png)](https://github.com/badedokun/readback/releases/download/v0.1.0/demo.mp4)
+![Readback demo: Claude asks to create TODO.md, Readback reads the request aloud, "Go ahead" approves it, and Readback speaks the summary](docs/media/demo.gif)
 
-*25 seconds, with sound ([demo.mp4](https://github.com/badedokun/readback/releases/download/v0.1.0/demo.mp4)). A real Claude Code session with the real plugin; the spoken answer is a synthetic voice fed to the microphone input. Re-record with `spike/demo/record.py` and `render.py`.*
+*25 seconds; what Readback says is shown as captions. To hear it, download [demo.mp4](https://github.com/badedokun/readback/releases/download/v0.1.0/demo.mp4) (with sound). A real Claude Code session with the real plugin; the spoken answer is a synthetic voice fed to the microphone input. Re-record with `spike/demo/record.py` and `render.py`.*
 
 ## How it works
 
 - **You talk** with Claude Code's built-in `/voice` dictation.
 - **Readback speaks** through Claude Code hooks: a short summary at the end of each turn, plus alerts when Claude is idle or needs permission. It never reads code, diffs or paths aloud.
-- **You answer permission prompts by voice:** "allow", "deny", or "show me". Anything unclear, and any protected command, falls back to the normal keyboard dialog.
+- **You answer permission prompts by voice:** say "go ahead" or "no", or "show me" to answer on screen. Anything unclear, and any protected command, falls back to the normal keyboard dialog.
 - **Stop it** with `/readback:stop`, or by sending any prompt.
 - **Local by default.** It uses your system voice (`say` on macOS, Piper or espeak-ng on Linux), and nothing about your sessions leaves your machine.
 

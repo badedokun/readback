@@ -33,7 +33,7 @@ Semantic versioning:
     - Audio-set results attached to the release PR.
     - Security checklist ticked ([04-security-privacy.md](04-security-privacy.md) §7).
     - Dogfood note written.
-3. Tag `vX.Y.Z` and push. The release job (`release.yml`) checks that the tag matches the plugin, package and marketplace versions, runs the typecheck and tests, and creates a GitHub Release with the CHANGELOG notes and the demo video. Claude Code installs the plugin from the repository, so the release ships no build. Tags are unsigned for now (Claude Code does not check tag signatures, and the merge commits are signed by GitHub); sign them, and have the release job refuse unsigned tags, once a release ships a binary.
+3. Tag `vX.Y.Z` and push. The release job (`release.yml`) checks that the tag matches the plugin, package and marketplace versions, runs the typecheck and tests, and creates a GitHub Release with the CHANGELOG notes. Attach large media, such as the demo video, to the release by hand (`gh release upload`); the README shows `docs/media/demo.gif`, made from the video with ffmpeg. Claude Code installs the plugin from the repository, so the release ships no build. Tags are unsigned for now (Claude Code does not check tag signatures, and the merge commits are signed by GitHub); sign them, and have the release job refuse unsigned tags, once a release ships a binary.
 4. Update the "tested with Claude Code" range in the README from the nightly contract job.
 
 ## 4. CI pipelines
