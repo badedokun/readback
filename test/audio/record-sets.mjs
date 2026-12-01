@@ -11,7 +11,7 @@ import { createWriteStream, existsSync, mkdirSync, writeFileSync, rmSync } from 
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { captureCommand } from '../../src/daemon/listener/index.mjs';
-import { SETS, SPEAKERS, LEVELS } from './sets.mjs';
+import { SETS, SPEAKERS, HOLDOUT, LEVELS } from './sets.mjs';
 
 const [out, ...want] = process.argv.slice(2);
 if (!out) { console.error('usage: record-sets.mjs <out-dir> [sets...]'); process.exit(2); }
@@ -19,7 +19,8 @@ const sets = want.length ? want : Object.keys(SETS);
 const PIPER = process.env.PIPER ?? 'piper';
 const VOICES = process.env.VOICES_DIR ?? join(homedir(), '.cache', 'readback-dev', 'voices');
 const ONLY = process.env.AUDIO_SPEAKERS?.split(',');
-const speakers = SPEAKERS.filter((s) => !ONLY || ONLY.includes(s.id));
+// AUDIO_HOLDOUT=1 records the held-out speakers instead of the tuning set.
+const speakers = (process.env.AUDIO_HOLDOUT === '1' ? HOLDOUT : SPEAKERS).filter((s) => !ONLY || ONLY.includes(s.id));
 const clips = join(out, 'clips');
 mkdirSync(clips, { recursive: true });
 

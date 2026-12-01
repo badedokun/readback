@@ -56,6 +56,14 @@ test('listener: deny and defer accept a less certain hearing than allow', async 
   assert.equal((await hear('gap:200,tone:400', 'No.@0.45')).answer, 'deny');
   assert.equal((await hear('gap:200,tone:400', 'Wait.@0.45')).answer, 'defer');
   assert.equal((await hear('gap:200,tone:400', 'Yes.@0.45', 2500)).answer, null);
+  assert.equal((await hear('gap:200,tone:400', 'No.@0.32')).answer, 'deny');
+  assert.equal((await hear('gap:200,tone:400', 'No.@0.25', 2500)).answer, null);
+});
+
+test('listener: a click after "yes" (too short to be speech) does not cancel the allow', async () => {
+  const r = await hear('gap:200,tone:400,gap:700,tone:40', 'Yes.', 4000);
+  assert.equal(r.answer, 'allow');
+  assert.deepEqual(r.heard, ['Yes.']);
 });
 
 test('listener: confidence 0 (the default) uses the model\'s own bar: 0.4 for base.en, 0.6 for tiny.en', async () => {
@@ -84,4 +92,9 @@ test('listener: endOnUnclear still returns a clear answer, and silence is not un
   const quiet = await hear('gap:200', '', 1500, { endOnUnclear: true });
   assert.equal(quiet.answer, null);
   assert.equal(quiet.unclear, false);
+});
+
+test('listener: after unclear speech in the window, "no" needs a firm hearing', async () => {
+  assert.equal((await hear('gap:200,tone:400,gap:700,tone:300', 'Sure.|No.@0.5', 4000)).answer, null);
+  assert.equal((await hear('gap:200,tone:400,gap:700,tone:300', 'Sure.|No.@0.9', 4000)).answer, 'deny');
 });

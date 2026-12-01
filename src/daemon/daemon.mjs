@@ -7,6 +7,9 @@ import { summarize } from './summarizer/rules.mjs';
 import { summarizeHaiku } from './summarizer/haiku.mjs';
 import { projectName } from './util.mjs';
 
+/** Said after a turn summary that ends with Claude's question to the user. */
+export const ANSWER_ON_SCREEN = 'Answer on screen.';
+
 /** @typedef {import('./config.mjs').Config} Config */
 /** @typedef {{ cwd: string, muted: boolean, settings: Partial<Config>, lastPromptAt: number|null, seenAt: number, pid?: number }} Session */
 
@@ -75,6 +78,11 @@ export class Daemon {
     return this.queue.enqueue({ session: id, kind, text: this.prefix(s) + text, voice: cfg.voice || undefined, rate: cfg.rate, force: opts.force });
   }
 
+  /** First use with voice approval on: fetch the pinned model if it is the only thing missing. @param {any} s */
+  wantModel(s) {
+    if (this.config(s).voice_approval && this.listener && this.listener.missing().join() === 'model') this.listener.ensureModel();
+  }
+
   /**
    * @param {any} msg a validated IPC request
    * @param {AbortSignal} signal aborts when the requesting connection closes
@@ -87,9 +95,7 @@ export class Daemon {
       case 'hello': {
         const s = this.session(id, msg.cwd);
         if (Number.isInteger(msg.pid) && msg.pid > 1) s.pid = msg.pid;   // the Claude Code process
-        if (this.config(s).voice_approval && this.listener && this.listener.missing().join() === 'model') {
-          this.listener.ensureModel();                        // first enable: fetch the pinned model
-        }
+        this.wantModel(s);
         return {};
       }
       case 'bye':
@@ -103,8 +109,10 @@ export class Daemon {
       }
       case 'speak.turn': return this.onTurn(id, msg);
       case 'alert': return this.onAlert(id, msg);
-      case 'permission.ask': return this.onPermission(id, msg, signal);
-      case 'command': return { message: await this.onCommand(id, msg) };
+      // Also here, not only at hello: a session open before the plugin was installed never
+      // sends hello, and voice approval would stay off.
+      case 'permission.ask': this.wantModel(this.session(id, msg.cwd)); return this.onPermission(id, msg, signal);
+      case 'command': this.wantModel(this.session(id, msg.cwd)); return { message: await this.onCommand(id, msg) };
       default: return {};
     }
   }
@@ -132,6 +140,9 @@ export class Daemon {
     } else {
       text = summarize(msg.text, { mode: cfg.mode, elapsedMs });
     }
+    // A spoken question invites a spoken answer, but Readback only listens on permission
+    // prompts: say where the answer goes.
+    if (text && /\?["'”’)]*$/.test(text)) text = `${text} ${ANSWER_ON_SCREEN}`;
     this.log.info('turn', { mode: cfg.mode, strategy, chars_in: msg.text.length, words_out: text ? text.split(' ').length : 0 });
     this.log.debug('turn.text', { text });
     if (text) this.speak(id, s, 'turn', text);

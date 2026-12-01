@@ -40,6 +40,17 @@ export const SPEAKERS = [
   { id: 'us-ryan', engine: 'piper', voice: 'en_US-ryan-high', pace: 1.1 },
 ];
 
+/**
+ * Held-out speakers (accuracy round 2): never used for tuning, recorded on another day. Scores
+ * on these are the check that a change helps new voices, not just the 28 it was tuned on.
+ * @type {typeof SPEAKERS}
+ */
+export const HOLDOUT = [
+  ...['Aman', 'Tessa', 'Ralph'].map((v) => ({ id: `say-${v}`, engine: /** @type {const} */ ('say'), voice: v })),
+  ...[0, 6, 11, 19].map((s, i) => ({ id: `l2-spk${s}`, engine: /** @type {const} */ ('piper'), voice: 'en_US-l2arctic-medium', speaker: s, pace: [1, 0.9, 1.1, 1][i] })),
+  ...[75, 375, 825].map((s, i) => ({ id: `libritts-${s}`, engine: /** @type {const} */ ('piper'), voice: 'en_US-libritts_r-medium', speaker: s, pace: [1, 1.05, 0.95][i] })),
+];
+
 /** Distance, as sox effects on the clip: quieter, more room, less treble. */
 export const LEVELS = {
   near: ['vol', '1.0'],

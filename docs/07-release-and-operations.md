@@ -33,7 +33,7 @@ Semantic versioning:
     - Audio-set results attached to the release PR.
     - Security checklist ticked ([04-security-privacy.md](04-security-privacy.md) §7).
     - Dogfood note written.
-3. Tag `vX.Y.Z` (signed) and push. A GitHub Actions release job builds `bin/` and the daemon bundle, verifies the version match, and creates a GitHub Release with notes.
+3. Tag `vX.Y.Z` and push. The release job (`release.yml`) checks that the tag matches the plugin, package and marketplace versions, runs the typecheck and tests, and creates a GitHub Release with the CHANGELOG notes and the demo video. Claude Code installs the plugin from the repository, so the release ships no build. Tags are unsigned for now (Claude Code does not check tag signatures, and the merge commits are signed by GitHub); sign them, and have the release job refuse unsigned tags, once a release ships a binary.
 4. Update the "tested with Claude Code" range in the README from the nightly contract job.
 
 ## 4. CI pipelines
@@ -42,7 +42,7 @@ Semantic versioning:
 |---|---|---|
 | `ci.yml` | PR, push to main | lint, typecheck, unit, golden, contract, queue/broker, engine smoke (macOS + Ubuntu), no-network test |
 | `nightly-contract.yml` | Daily | Install latest Claude Code, record hook payloads, diff against fixtures, open an issue on drift |
-| `release.yml` | Tag `v*` | Build, verify, publish the GitHub Release |
+| `release.yml` | Tag `v*` | Verify versions, typecheck and test, publish the GitHub Release |
 
 ## 5. Support and maintenance
 

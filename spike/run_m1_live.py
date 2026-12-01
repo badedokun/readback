@@ -16,7 +16,8 @@ PLAY = Path.home() / "readback-spike-play"
 RUN = REPO / "spike" / "fixtures" / "raw" / f"live-{datetime.now():%Y%m%d-%H%M%S}"
 MODEL = Path.home() / ".cache" / "readback-dev" / "models" / "ggml-base.en.bin"
 PROBE = PLAY / "probe.txt"
-SETTINGS = json.dumps({"permissions": {"ask": ["Write", "Bash"]}})
+# The installed copy of Readback (if any) is turned off in these sessions: only the one under test runs.
+SETTINGS = json.dumps({"permissions": {"ask": ["Write", "Bash"]}, "enabledPlugins": {"readback@readback": False}})
 WRITE_PROMPT = ("Use only the Write tool to create the file probe.txt containing: hi. "
                 "Do not use any other tool. If it is denied, say DENIED and stop.")
 ESC, ENTER = "\x1b", "\r"
@@ -221,6 +222,14 @@ def sc_status(s):
     return {"status": line, "pass": "engine say" in line and "voice approval ready" in line}
 
 
+def sc_status_spaced(s):
+    # Claude Code also accepts "/readback status" (a space); the hook must handle it too.
+    s.say("/readback status")
+    s.pump(4)
+    m = re.findall(r"readback: (engine[^\n]*)", s.text())
+    return {"status": m[-1].strip()[:80] if m else "", "pass": bool(m)}
+
+
 def sc_voice_reask(s):
     # Unclear speech → Readback asks once more → "go ahead" in the second window is accepted.
     PROBE.unlink(missing_ok=True)
@@ -245,6 +254,7 @@ def sc_voice_reask(s):
 
 SCENARIOS = {
     "status": sc_status,
+    "status_spaced": sc_status_spaced,
     "turn_spoken": sc_turn_spoken,
     "voice_yes": sc_voice_yes,
     "voice_no": sc_voice_no,

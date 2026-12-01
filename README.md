@@ -18,7 +18,7 @@
 
 ## Status
 
-**v0.1.0. Voice approval is beta:** in 2,492 recorded test answers on macOS it never approved by mistake. It heard 94.6% of "go ahead" and "no" (the words it asks for) and 79% of all accepted phrases. A miss falls back to the keyboard (test plan §4). Spoken turn summaries, attention alerts, `/readback:*` commands and voice approval work on macOS and pass the live acceptance run (`spike/run_m1_live.py`). Linux engines and the Linux listener pass their smoke tests. Tested with Claude Code 2.1.332. See the [changelog](CHANGELOG.md).
+**v0.1.0. Voice approval is beta:** in 3,422 recorded test answers on macOS it never approved by mistake. It heard 96.4% of "go ahead" and "no" (the words it asks for), all 60 from voices it was not tuned on, and 80% of all accepted phrases. A miss falls back to the keyboard (test plan §4). Spoken turn summaries, attention alerts, `/readback:*` commands and voice approval work on macOS and pass the live acceptance run (`spike/run_m1_live.py`). Linux engines and the Linux listener pass their smoke tests. Tested with Claude Code 2.1.332. See the [changelog](CHANGELOG.md).
 
 ## Install
 
@@ -36,11 +36,11 @@ Then type `/readback:test`.
 
 **Linux:** install `espeak-ng` for speech, or [Piper](https://github.com/rhasspy/piper) for a natural voice (`pip install piper-tts`, then put a voice's `.onnx` and `.onnx.json` in `~/.local/share/readback/voices/`). For voice approval you need `pulseaudio-utils` (works with PipeWire too) and `whisper-cli` built from [whisper.cpp](https://github.com/ggml-org/whisper.cpp).
 
-With voice approval available, the first session downloads the speech model once: Whisper `base.en` (148 MB) on macOS, `tiny.en` (75 MB) on Linux. The URL is pinned and the SHA-256 checked. When Claude asks for permission, Readback reads the request aloud. Say **"go ahead"** or **"no"** ("yes" works too), or just answer on screen: the keyboard always wins. If Readback doesn't catch your answer, it asks once more. Destructive commands (`rm -rf`, `git push --force`, `sudo`, …) are never approved by voice.
+With voice approval available, the first session downloads the speech model once: Whisper `base.en` (148 MB) on macOS, `tiny.en` (75 MB) on Linux. The URL is pinned and the SHA-256 checked. When Claude asks for permission, Readback reads the request aloud. Say **"go ahead"** or **"no"** ("yes" works too), or just answer on screen: the keyboard always wins. If Readback doesn't catch your answer, it asks once more. Voice answers are for permission prompts only: when a spoken summary ends with Claude's question, Readback adds "Answer on screen.", so type your reply. Destructive commands (`rm -rf`, `git push --force`, `sudo`, …) are never approved by voice.
 
 ## Configure
 
-Commands work in any session: `/readback:stop`, `/readback:mute`, `/readback:unmute`, `/readback:mode alerts|brief|chatty`, `/readback:voice <name>`, `/readback:rate <words per minute>`, `/readback:repeat`, `/readback:status`, `/readback:test`. Add `--save` to `mode`, `voice` or `rate` to keep the setting.
+Commands work in any session, typed as `/readback:mute` or `/readback mute`: `/readback:stop`, `/readback:mute`, `/readback:unmute`, `/readback:mode alerts|brief|chatty`, `/readback:voice <name>`, `/readback:rate <words per minute>`, `/readback:repeat`, `/readback:status`, `/readback:test`. Add `--save` to `mode`, `voice` or `rate` to keep the setting.
 
 Settings live in `~/.config/readback/config.toml`:
 

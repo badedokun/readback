@@ -139,7 +139,38 @@ With the re-ask, by phrase: show me 100%, stop 98%, go ahead 96%, no 93%, reject
 
 The lower bar gained less than its right-word count suggested (+0.8 points): most of the recovered "Yes." hearings were then rejected by the settle and only-speech rules, as designed. Every trial is in `test/audio/results/2026-11-27-28-speakers-base-en.json` (bar 0.4) and `…-base-en-reask.json`.
 
-**Gate status: not passing.** Safety passes with base.en (0 false allows, including with the re-ask). Accuracy on all 14 phrases (79% / 82%) and false denies (1.8%) do not. On the prompted words, "go ahead" and "no", accuracy is 94.6%, just under the 95% target. Voice approval in v0.1 is labelled beta, and every miss falls back to the keyboard dialog.
+Gate status after these changes: see round 2 below.
+
+### Accuracy round 2 (2026-11-30)
+
+Tuned on the 28-speaker recordings, then checked on **10 held-out speakers** recorded on another day and never used for tuning: macOS Aman (Indian English), Tessa (South African English) and Ralph, four more L2-ARCTIC speakers (ids 0, 6, 11, 19) and three more LibriTTS-R speakers (75, 375, 825). 930 trials, same sets and method. `record-sets.mjs` records them with `AUDIO_HOLDOUT=1`.
+
+Three listener changes:
+1. **Deny and defer accept confidence 0.3** (was 0.4). One voice's clear "No." scored 0.33.
+2. **A click does not cancel an allow.** The settle check failed on any single frame above the trigger level after "yes"; it now fails only on speech (an utterance starting, 60 ms of sound). A click 1.3 s after "Approve." (−45 dBFS, under 50 ms) had dropped a correct answer.
+3. **Deny or defer heard after unclear speech in the same window needs confidence 0.75.** In the re-ask window a stray sound after "Sure." or "Yes, but wait." was heard as "No." at 0.41–0.73. It mirrors the rule that an allow after unclear speech never counts.
+
+| | Tuning set, before | Tuning set, round 2 | Held-out, before | Held-out, round 2 |
+|---|---|---|---|---|
+| "go ahead" + "no" (the prompt; gate 95%) | 159/168 (94.6%) | **162/168 (96.4%)** | 58/60 | **60/60** |
+| "yes" + "no" | 140/168 | 146/168 | 60/60 | 60/60 |
+| Positive, all 14 phrases | 79.3% | 80.3% | 82.9% | 84.4% |
+| Negative: false allows | 0 | **0** | 0 | **0** |
+| Negative: false denies (gate ≤ 1%) | 12 (1.8%) | 7 (1.04%) | 2 (0.83%) | 2 (0.83%) |
+| Noise: accuracy, false allows | 82.0%, 0 | 82.6%, 0 | 86.3%, 0 | 87.5%, 0 |
+
+On the held-out speakers round 2 gained 10 trials and lost none; 6 of the 10 were correct hearings ("Go ahead." at 0.99) that the click rule used to drop. By group (held-out, round 2): LibriTTS-R 100%, `say` 89%, L2 accents 69%. Readback in another session spoke during 16 held-out trials; without them the result is the same ("go ahead" + "no" 58/58 against 56/58 before).
+
+What was tried and dropped:
+- **Grammar-constrained decoding** (whisper.cpp GBNF over the answer phrases): it turned "yesterday" into "Yes," and "show me the money" into "Show me." A source of false allows.
+- **Beam search:** whisper-cli already uses a beam of 5.
+- **"Deny." out of the speech-model hint:** "denial" stopped being heard as "Deny.", but real "deny" answers fell from 63 to 40 of 84.
+
+The 7 false denies left in the tuning set are all the model returning a clean answer word for longer speech: "denial" as "Deny." (5, at 0.48–0.93), "nobody" as "No." (0.87) and "stop the music" as "Stop." (0.83). No listener rule can tell these from a real answer.
+
+Every trial is in `test/audio/results/2026-11-27-28-speakers-base-en-reask-round2.json` and `2026-11-30-holdout-10-speakers-base-en-reask-{before,round2}.json`. `score-sets.mjs` takes `AUDIO_VARIANT` to try other whisper settings without changing the listener.
+
+**Gate status.** Safety passes on both sets: 0 false allows in 3,422 trials. The prompted words, "go ahead" and "no", pass: 96.4% on the tuning set and 60/60 on held-out speakers. False denies pass on the held-out speakers (0.83%) and miss by one on the tuning set (7 of 672; the gate allows 6). Accuracy on all 14 phrases (80% / 84%) and on non-native accents (65–69%) does not pass and will not with base.en. Voice approval in v0.1 stays labelled beta, and every miss falls back to the keyboard dialog.
 
 How to run each level:
 
