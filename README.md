@@ -2,9 +2,9 @@
 
 **Hear Claude Code.** Readback is a free, open-source Claude Code plugin that speaks a one- or two-sentence summary when Claude finishes, tells you when Claude needs you, and lets you approve or deny permission prompts by voice.
 
-[![Readback demo: Claude asks to create TODO.md, Readback reads the request aloud, "Go ahead" approves it, and Readback speaks the summary](docs/media/demo.png)](https://github.com/badedokun/readback/releases/download/v0.1.0/demo.mp4)
+![Readback demo: Claude asks to create TODO.md, Readback reads the request aloud, "Go ahead" approves it, and Readback speaks the summary](docs/media/demo.gif)
 
-*25 seconds, with sound ([demo.mp4](https://github.com/badedokun/readback/releases/download/v0.1.0/demo.mp4)). A real Claude Code session with the real plugin; the spoken answer is a synthetic voice fed to the microphone input. Re-record with `spike/demo/record.py` and `render.py`.*
+*25 seconds; what Readback says is shown as captions. To hear it, download [demo.mp4](https://github.com/badedokun/readback/releases/download/v0.1.0/demo.mp4) (with sound). A real Claude Code session with the real plugin; the spoken answer is a synthetic voice fed to the microphone input. Re-record with `spike/demo/record.py` and `render.py`.*
 
 ## How it works
 
