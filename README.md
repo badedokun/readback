@@ -32,6 +32,8 @@ Or from a shell: `claude plugin marketplace add badedokun/readback`, then `claud
 
 Then type `/readback:test`.
 
+Readback works in every Claude Code session, but a session loads its hooks when it starts. Sessions that were already open when you installed stay silent until you restart them: exit, then run `claude --continue` in the same folder to pick up where you left off. The session you installed from works straight away.
+
 **macOS:** speech works out of the box. For voice approval, `brew install sox whisper-cpp`. macOS asks your terminal for microphone access the first time you answer by voice.
 
 **Linux:** install `espeak-ng` for speech, or [Piper](https://github.com/rhasspy/piper) for a natural voice (`pip install piper-tts`, then put a voice's `.onnx` and `.onnx.json` in `~/.local/share/readback/voices/`). For voice approval you need `pulseaudio-utils` (works with PipeWire too) and `whisper-cli` built from [whisper.cpp](https://github.com/ggml-org/whisper.cpp).
