@@ -12,7 +12,13 @@ import { which } from '../util.mjs';
 import { matchAnswer } from './vocabulary.mjs';
 import { Segmenter, wav } from './segmenter.mjs';
 
-/** Pinned models (security §5): Hugging Face ggerganov/whisper.cpp at a fixed revision. */
+/**
+ * Pinned models (security §5). The primary copy is a GitHub release asset of this repository, so
+ * its download count gives an anonymous count of voice-approval setups. The bytes are identical to
+ * Hugging Face ggerganov/whisper.cpp at a fixed revision, which stays as the fallback. Either way
+ * the SHA-256 is checked before the file is used.
+ */
+const GH = 'https://github.com/badedokun/readback/releases/download/models-v1';
 const HF = 'https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1';
 // minConfidence: the default bar for "allow" with this model. base.en scores short words lower
 // than tiny.en ("Yes." at 0.59–0.85 where tiny.en gives 0.97). In the 28-speaker set, base.en's
@@ -20,8 +26,8 @@ const HF = 'https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955
 // non-allow phrases scored 0.93, 0.86 (both caught by the other rules), then 0.33 and below,
 // so 0.4 lets in no new risky one (test plan §4).
 export const MODELS = {
-  'tiny.en': { file: 'ggml-tiny.en.bin', url: `${HF}/ggml-tiny.en.bin`, sha256: '921e4cf8686fdd993dcd081a5da5b6c365bfde1162e72b08d75ac75289920b1f', minConfidence: 0.6 },
-  'base.en': { file: 'ggml-base.en.bin', url: `${HF}/ggml-base.en.bin`, sha256: 'a03779c86df3323075f5e796cb2ce5029f00ec8869eee3fdfb897afe36c6d002', minConfidence: 0.4 },
+  'tiny.en': { file: 'ggml-tiny.en.bin', url: `${GH}/ggml-tiny.en.bin`, mirror: `${HF}/ggml-tiny.en.bin`, sha256: '921e4cf8686fdd993dcd081a5da5b6c365bfde1162e72b08d75ac75289920b1f', minConfidence: 0.6 },
+  'base.en': { file: 'ggml-base.en.bin', url: `${GH}/ggml-base.en.bin`, mirror: `${HF}/ggml-base.en.bin`, sha256: 'a03779c86df3323075f5e796cb2ce5029f00ec8869eee3fdfb897afe36c6d002', minConfidence: 0.4 },
 };
 /**
  * The model this machine downloads. macOS: base.en (0 false allows in the 28-speaker audio set,
@@ -103,11 +109,13 @@ export class Listener {
       const tmp = `${this.modelPath}.part`;
       try {
         this.log?.info('model.download.start');
-        const res = await fetch(MODEL.url);
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const buf = Buffer.from(await res.arrayBuffer());
-        const digest = createHash('sha256').update(buf).digest('hex');
-        if (digest !== MODEL.sha256) throw new Error('checksum mismatch');
+        let buf;
+        try {
+          buf = await fetchVerified(MODEL.url);
+        } catch (e) {
+          this.log?.warn('model.download.primary_fail', { error: String(e) });
+          buf = await fetchVerified(MODEL.mirror);
+        }
         await writeFile(tmp, buf, { mode: 0o644 });
         renameSync(tmp, this.modelPath);
         this.modelVerified = true;
@@ -280,6 +288,15 @@ function run(cmd, args, stop) {
 }
 
 /** @param {string} file */
+/** Download a model file and return it only if its SHA-256 matches the pinned digest. */
+async function fetchVerified(url) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const buf = Buffer.from(await res.arrayBuffer());
+  if (createHash('sha256').update(buf).digest('hex') !== MODEL.sha256) throw new Error('checksum mismatch');
+  return buf;
+}
+
 function sha256(file) {
   return new Promise((resolve) => {
     const h = createHash('sha256');

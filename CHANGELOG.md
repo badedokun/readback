@@ -2,6 +2,13 @@
 
 All notable changes to Readback. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+- The voice-approval speech model now downloads from this repository's GitHub release `models-v1`, with Hugging Face as a fallback. The files are byte-identical and the SHA-256 is still checked. GitHub's download count is the only usage signal we have; nothing else is sent.
+- `/readback:test` and the README invite users to say hi in discussion #11.
+- The README notes that sessions already open at install need a restart.
+
 ## [0.1.0] - 2026-11-30
 
 First public release.

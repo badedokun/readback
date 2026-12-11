@@ -244,10 +244,10 @@ export class Daemon {
           : 'I did not hear anything. Check microphone access for your terminal.';
         this.queue.enqueue({ session: id, kind: 'system', text, force: true });
       })().catch((e) => this.log.warn('test.fail', { error: String(e) }));
-      return 'test running: speaking, then listening for 5 seconds';
+      return 'test running: speaking, then listening for 5 seconds. Using Readback? Say hi: github.com/badedokun/readback/discussions/11';
     }
     const why = !this.config(s).voice_approval ? 'voice approval is off' : `missing ${listener?.missing().join(', ') || 'listener'}`;
-    return `test running: speech only (${why})`;
+    return `test running: speech only (${why}). Using Readback? Say hi: github.com/badedokun/readback/discussions/11`;
   }
 
   /** @private */

@@ -30,7 +30,7 @@ In Claude Code (2.1.275 or later):
 
 Or from a shell: `claude plugin marketplace add badedokun/readback`, then `claude plugin install readback@readback`. To run from a clone instead: `claude --plugin-dir /path/to/readback`.
 
-Then type `/readback:test`.
+Then type `/readback:test`. Using Readback? Say hi in [discussion #11](https://github.com/badedokun/readback/discussions/11): it's the only way we hear from users.
 
 Readback works in every Claude Code session, but a session loads its hooks when it starts. Sessions that were already open when you installed stay silent until you restart them: exit, then run `claude --continue` in the same folder to pick up where you left off. The session you installed from works straight away.
 
@@ -38,7 +38,7 @@ Readback works in every Claude Code session, but a session loads its hooks when 
 
 **Linux:** install `espeak-ng` for speech, or [Piper](https://github.com/rhasspy/piper) for a natural voice (`pip install piper-tts`, then put a voice's `.onnx` and `.onnx.json` in `~/.local/share/readback/voices/`). For voice approval you need `pulseaudio-utils` (works with PipeWire too) and `whisper-cli` built from [whisper.cpp](https://github.com/ggml-org/whisper.cpp).
 
-With voice approval available, the first session downloads the speech model once: Whisper `base.en` (148 MB) on macOS, `tiny.en` (75 MB) on Linux. The URL is pinned and the SHA-256 checked. When Claude asks for permission, Readback reads the request aloud. Say **"go ahead"** or **"no"** ("yes" works too), or just answer on screen: the keyboard always wins. If Readback doesn't catch your answer, it asks once more. Voice answers are for permission prompts only: when a spoken summary ends with Claude's question, Readback adds "Answer on screen.", so type your reply. Destructive commands (`rm -rf`, `git push --force`, `sudo`, …) are never approved by voice.
+With voice approval available, the first session downloads the speech model once: Whisper `base.en` (148 MB) on macOS, `tiny.en` (75 MB) on Linux. It comes from this repository's GitHub releases (Hugging Face as a fallback), and the SHA-256 is checked. GitHub counts downloads, which is the only way we know how many people use Readback; nothing else is sent. When Claude asks for permission, Readback reads the request aloud. Say **"go ahead"** or **"no"** ("yes" works too), or just answer on screen: the keyboard always wins. If Readback doesn't catch your answer, it asks once more. Voice answers are for permission prompts only: when a spoken summary ends with Claude's question, Readback adds "Answer on screen.", so type your reply. Destructive commands (`rm -rf`, `git push --force`, `sudo`, …) are never approved by voice.
 
 ## Configure
 

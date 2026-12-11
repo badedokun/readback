@@ -82,7 +82,10 @@ test('voice approval off, model missing: no network (no download)', async () => 
 });
 
 const hasTools = Boolean(which('whisper-cli') && (which('rec') || which('parec')));
-test('first enable with sox and whisper installed: only the pinned model URL is fetched', { skip: !hasTools && 'needs sox and whisper-cli' }, async () => {
+test('first enable with sox and whisper installed: only the pinned model URLs are fetched', { skip: !hasTools && 'needs sox and whisper-cli' }, async () => {
   const r = await session();
-  assert.deepEqual(r.net.map((l) => l.replace(/^\d+ /, '')), [`fetch ${MODEL.url}`]);
+  const fetched = r.net.map((l) => l.replace(/^\d+ /, ''));
+  // The GitHub release copy first; the Hugging Face mirror only if that fails.
+  assert.equal(fetched[0], `fetch ${MODEL.url}`);
+  assert.ok(fetched.length <= 2 && fetched.slice(1).every((l) => l === `fetch ${MODEL.mirror}`), fetched.join(', '));
 });
